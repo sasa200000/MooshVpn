@@ -44,7 +44,6 @@ import com.uacspoofer.mobile.engine.foxy.FastlyChallengeSolver
 import com.uacspoofer.mobile.engine.foxy.FirefoxAccountHeaders
 import com.uacspoofer.mobile.engine.foxy.FoxyAccount
 import com.uacspoofer.mobile.engine.foxy.FoxyErrors
-import com.uacspoofer.mobile.engine.foxy.MozillaBrowserLogin
 import com.uacspoofer.mobile.engine.foxy.MozillaReach
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
@@ -55,10 +54,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.withTimeout
 import com.uacspoofer.mobile.ui.theme.UacColors
 import java.lang.ref.WeakReference
 import org.json.JSONObject
@@ -91,6 +92,9 @@ internal fun isFastlyChallengeTitle(title: String?): Boolean = title?.trim()?.eq
 
 /** How long the challenge may run with the Firefox user agent before retrying with the WebView's own. */
 internal const val CHALLENGE_UA_FALLBACK_MS = 12_000L
+
+/** The solver itself gives up after 90 s; the screen gives up sooner so the user is not left waiting. */
+internal const val SOLVER_BUDGET_MS = 35_000L
 
 private fun isMozillaAccountsHost(host: String?): Boolean {
     val h = host?.lowercase() ?: return false
@@ -237,13 +241,20 @@ internal fun FoxySignInScreen(
         solving = true
         challengeNote = homeText("Solving Mozilla's check…", "در حال حل بررسی موزیلا…")
         scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                withTimeoutOrNull(30_000L) {
-                    runCatching {
+            val result = try {
+                withContext(Dispatchers.IO) {
+                    withTimeout(SOLVER_BUDGET_MS) {
                         FastlyChallengeSolver(ControlPlaneHttp.cookieJar)
                             .solveAndInstall(challengedOrigin = "https://accounts.firefox.com")
                     }
-                } ?: Result.failure(IllegalStateException("timeout"))
+                }
+                Result.success(Unit)
+            } catch (timeout: TimeoutCancellationException) {
+                Result.failure(IllegalStateException("timeout"))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Result.failure(error)
             }
             solving = false
             result.onSuccess {
@@ -397,16 +408,18 @@ internal fun FoxySignInScreen(
                                     val inChallenge = isFastlyChallengeTitle(title)
                                     challenge = inChallenge
                                     if (!inChallenge) return@evaluateJavascript
-                                    if (!solverAttempted) {
-                                        trySolveChallenge()
-                                    } else if (!usingDefaultUa) {
+                                    if (!usingDefaultUa) {
                                         // Fastly compares the user agent with the browser it sees; a Firefox UA on
-                                        // Android's Chromium WebView can keep the check spinning. Retry honestly.
+                                        // Android's Chromium WebView can keep the check spinning. Cheapest fix first:
+                                        // retry with the WebView's real user agent.
                                         usingDefaultUa = true
                                         runCatching {
                                             view.settings.userAgentString = android.webkit.WebSettings.getDefaultUserAgent(view.context)
                                             view.reload()
                                         }
+                                    } else if (!solverAttempted) {
+                                        // Still challenged: solve it out of band and hand over the cookie.
+                                        trySolveChallenge()
                                     } else {
                                         // Solver and honest user agent both failed: this exit is checked hard.
                                         challengeStuck = true
@@ -513,33 +526,15 @@ internal fun FoxySignInScreen(
                     if (challengeStuck && loadError == null) {
                         Text(
                             homeText(
-                                "This check did not pass here. Solve it in the app, or sign in with the Firefox browser instead.",
-                                "این بررسی روی این شبکه رد نشد. یا داخل برنامه حلش کن، یا با مرورگر Firefox وارد شو.",
+                                "This check did not pass here. Change the network (Wi-Fi / data) and solve it again.",
+                                "این بررسی روی این شبکه رد نشد. شبکه را عوض کن (وای‌فای/دیتا) و دوباره حلش کن.",
                             ),
                             color = Color(0xFF3A424A),
                             fontSize = 12.sp,
                             modifier = Modifier.padding(top = 6.dp),
                         )
-                        Row(Modifier.padding(top = 4.dp)) {
-                            TextButton(enabled = !solving, onClick = { trySolveChallenge() }) {
-                                Text(if (solving) "…" else homeText("Solve the check", "حل خودکار بررسی"))
-                            }
-                            TextButton(enabled = !solving, onClick = {
-                                // The installed Firefox (or any browser) reaches Mozilla with its own
-                                // network stack; the deep link comes back to the app.
-                                val opened = MozillaBrowserLogin.start(context)
-                                challengeNote = if (opened) {
-                                    homeText(
-                                        "Finish the sign-in in the browser; the app comes back on its own.",
-                                        "ورود را در مرورگر کامل کن؛ برنامه خودش برمی‌گردد.",
-                                    )
-                                } else {
-                                    homeText(
-                                        "No browser could be opened.",
-                                        "هیچ مرورگری برای باز کردن پیدا نشد.",
-                                    )
-                                }
-                            }) { Text(homeText("Sign in with Firefox browser", "ورود با مرورگر Firefox")) }
+                        TextButton(enabled = !solving, modifier = Modifier.padding(top = 4.dp), onClick = { trySolveChallenge() }) {
+                            Text(if (solving) "…" else homeText("Solve the check again", "حل دوباره‌ی بررسی"))
                         }
                     }
                     challengeNote?.let { note ->
