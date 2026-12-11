@@ -3,6 +3,10 @@ on:
   push:
     branches: [main]
     tags: ['v*']
+    # Screenshots and docs are pushed by the shots job itself; never rebuild for them.
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
   workflow_dispatch:
 concurrency:
   group: build-${{ github.ref }}
@@ -161,10 +165,45 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew :app:testDebugUnitTest --tests 'com.uacspoofer.mobile.shot.ShellShots' --no-daemon --stacktrace
+      - name: Render page screenshots
+        continue-on-error: true
+        run: |
+          ./gradlew :app:testDebugUnitTest --tests 'com.uacspoofer.mobile.shot.PageShots' --no-daemon --stacktrace
+      # Account artifact storage has a hard quota; keep it best-effort only.
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: shell-shots
-          path: app/build/shots/*.png
+          path: |
+            app/build/shots/*.png
+            app/build/shots/pages/*.png
           retention-days: 14
+      # The reliable delivery path: commit the PNGs straight into docs/images.
+      - name: Publish screenshots to docs/images
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          root=(app/build/shots/*.png)
+          pages=(app/build/shots/pages/*.png)
+          if [ ${#root[@]} -eq 0 ] && [ ${#pages[@]} -eq 0 ]; then
+            echo "::error::no screenshots were rendered"
+            exit 1
+          fi
+          git fetch origin main
+          git checkout -B main origin/main
+          mkdir -p docs/images/pages
+          if [ ${#root[@]} -gt 0 ]; then cp "${root[@]}" docs/images/; fi
+          if [ ${#pages[@]} -gt 0 ]; then cp "${pages[@]}" docs/images/pages/; fi
+          git config user.name "mooshvpn-shots"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A docs/images
+          if git diff --cached --quiet; then
+            echo "Screenshots unchanged"
+          else
+            git commit -m "docs: app screenshots ${GITHUB_SHA::7}"
+            git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
 

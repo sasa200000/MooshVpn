@@ -10,6 +10,7 @@ import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.Color
@@ -129,7 +130,8 @@ internal fun SimorghShell(
     SimorghShellTheme {
         val sx = LocalSx.current
         // One light-dance tick for the whole shell: every halo changes colour together.
-        val dancePrefs by remember { ShellPrefsStore.get(LocalContext.current) }.prefsFlow.collectAsStateWithLifecycle()
+        val shellPrefsStore = ShellPrefsStore.get(LocalContext.current)
+        val dancePrefs by shellPrefsStore.prefsFlow.collectAsStateWithLifecycle()
         val danceActive = dancePrefs.lightDance && sx.anim != AnimLevel.OFF
         val dancePhase = rememberDancePhase(danceActive)
         CompositionLocalProvider(

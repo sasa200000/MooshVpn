@@ -104,9 +104,14 @@ class PageShots {
         ShellPrefsStore.get(app).update { it.copy(skin = if (dark) Skin.DARK else Skin.LIGHT) }
         seed(connected)
         rule.setContent {
-            SimorghShellTheme {
-                val sx = LocalSx.current
-                Box(Modifier.fillMaxSize().background(sx.bgTop)) { content() }
+            val dancePhase = rememberDancePhase(true)
+            androidx.compose.runtime.CompositionLocalProvider(
+                LocalLightDance provides DanceContext(enabled = true, phase = dancePhase, wave = true),
+            ) {
+                SimorghShellTheme {
+                    val sx = LocalSx.current
+                    Box(Modifier.fillMaxSize().background(sx.bgTop)) { content() }
+                }
             }
         }
         repeat(4) {

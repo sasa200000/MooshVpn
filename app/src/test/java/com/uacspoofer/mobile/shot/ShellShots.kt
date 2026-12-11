@@ -29,9 +29,15 @@ class ShellShots {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         ShellPrefsStore.get(app).update { it.copy(skin = if (dark) Skin.DARK else Skin.LIGHT) }
         rule.setContent {
-            SimorghShellTheme {
-                val sx = LocalSx.current
-                Box(Modifier.fillMaxSize().background(sx.bgTop)) { content() }
+            // «رقص نور» on for every shot: the screenshots must show the feature.
+            val dancePhase = rememberDancePhase(true)
+            androidx.compose.runtime.CompositionLocalProvider(
+                LocalLightDance provides DanceContext(enabled = true, phase = dancePhase, wave = true),
+            ) {
+                SimorghShellTheme {
+                    val sx = LocalSx.current
+                    Box(Modifier.fillMaxSize().background(sx.bgTop)) { content() }
+                }
             }
         }
         // Map asset parse + raster run on background dispatchers: give them several rounds.
