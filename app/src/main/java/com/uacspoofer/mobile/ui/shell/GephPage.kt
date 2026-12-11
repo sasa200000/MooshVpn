@@ -258,12 +258,16 @@ internal fun GephPage(onBack: () -> Unit, onConnect: () -> Unit, onOpenCountries
             }
         }
         if (status.detail.isNotBlank() && status.phase != com.uacspoofer.mobile.engine.geph.GephPhase.IDLE) item(key = "status") {
-            SNote(status.detail + if (status.phase == com.uacspoofer.mobile.engine.geph.GephPhase.FAILED) {
+            // A failed connection says what to do next, using the engine's own words from the log.
+            val why = if (status.phase == com.uacspoofer.mobile.engine.geph.GephPhase.FAILED) {
                 com.uacspoofer.mobile.logging.AppLogRepository.entries.value
-                    .lastOrNull { entry -> entry.message.contains("[GEPH]") && entry.message.contains("failed", true) }
+                    .lastOrNull { entry -> entry.message.contains("[GEPH]") && entry.message.contains("failed", ignoreCase = true) }
                     ?.let { "\n" + GephAccount.explain(IllegalStateException(it.message.removePrefix("[GEPH] "))) }
                     .orEmpty()
-            } else "")
+            } else {
+                ""
+            }
+            SNote(status.detail + why)
         }
         message?.let { m -> item(key = "msg") { SNote(m) } }
         item(key = "refresh") {

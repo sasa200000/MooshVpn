@@ -110,4 +110,24 @@ class GephAccountTest {
         )
         assertEquals(EngineMode.GEPH, EngineMode.fromStored("geph"))
     }
+
+    /** A failed registration always reads as an action plus the engine's own words. */
+    @Test fun explainsRegistrationFailuresInWords() {
+        val broker = GephAccount.explain(IllegalStateException("broker unreachable: broker RPC timed out after 15s: get_puzzle"))
+        assertTrue(broker.contains("بروکر"))
+        assertTrue(broker.contains("جزئیات"))
+        assertTrue(broker.contains("get_puzzle"))
+
+        val captcha = GephAccount.explain(IllegalStateException("Firefox Accounts requires a CAPTCHA"))
+        assertTrue(captcha.contains("ضدربات"))
+
+        val timeout = GephAccount.explain(IllegalStateException("puzzle timeout: ..."))
+        assertTrue(timeout.contains("۱۰ دقیقه"))
+
+        val engine = GephAccount.explain(IllegalStateException("Could not start Geph"))
+        assertTrue(engine.contains("موتور Geph"))
+
+        // No reason recorded at all still says something rather than an empty string.
+        assertTrue(GephAccount.explain(null).isNotBlank())
+    }
 }
