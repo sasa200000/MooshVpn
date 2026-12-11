@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Where a downloaded update APK sits: DownloadManager writes it into this app's own
+  external-files Download/ dir (AppUpdateManager.downloadAndInstall). Android refuses to hand a
+  raw file:// path to the installer, so the APK leaves the app through this FileProvider.
+-->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <external-files-path name="update_apks" path="Download/" />
+</paths>

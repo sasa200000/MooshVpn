@@ -154,6 +154,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Coming back from Android's "install unknown apps" screen: the update already on disk is
+     * installed right away, so granting the permission is the last tap the user needs to make.
+     * Does nothing when the user was not on that screen.
+     */
+    override fun onResume() {
+        super.onResume()
+        com.uacspoofer.mobile.ui.shell.UpdateUi.resumePendingInstall(this, lifecycleScope)
+    }
+
     override fun onStop() {
         super.onStop()
         // Geph's helper engine (account and exit-list questions) has nothing to do once the

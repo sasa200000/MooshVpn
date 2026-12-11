@@ -31,6 +31,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.NewReleases
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
@@ -156,28 +158,44 @@ internal fun SConfirmDialog(
 
 /** Update prompt (the update checker itself lives in update/ and is unchanged). */
 @Composable
-internal fun AppUpdateDialog(state: UpdateUiState, onUpdate: (AppRelease) -> Unit, onDismiss: () -> Unit) {
+internal fun AppUpdateDialog(
+    state: UpdateUiState,
+    onUpdate: (AppRelease) -> Unit,
+    onInstall: (AppRelease) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val release = when (state) {
         is UpdateUiState.Available -> state.release
         is UpdateUiState.Downloading -> state.release
         is UpdateUiState.Ready -> state.release
         is UpdateUiState.Error -> state.release
+        is UpdateUiState.NeedsInstallPermission -> state.release
         else -> null
     } ?: return
     val downloading = state is UpdateUiState.Downloading
+    val needsPermission = state is UpdateUiState.NeedsInstallPermission
     val title = when (state) {
         is UpdateUiState.Downloading -> "در حال دانلود به‌روزرسانی"
-        is UpdateUiState.Ready -> "آماده‌ی نصب"
+        is UpdateUiState.Ready -> "نصب آماده است"
         is UpdateUiState.Error -> "به‌روزرسانی متوقف شد"
+        is UpdateUiState.NeedsInstallPermission -> "اجازه‌ی نصب لازم است"
         else -> "نسخه‌ی جدید آماده است"
     }
     val description = when (state) {
         is UpdateUiState.Downloading -> "چند لحظه برنامه را باز نگه دارید؛ نصب‌کننده‌ی ${ltr("Android")} خودکار باز می‌شود."
         is UpdateUiState.Ready -> updateMessageFa(state.message)
         is UpdateUiState.Error -> updateMessageFa(state.message)
+        // The only step the app cannot do itself: letting one app install packages.
+        is UpdateUiState.NeedsInstallPermission ->
+            "${ltr("Android")} هنوز به این برنامه اجازه‌ی نصب نداده است. یک بار آن را بدهید؛ بعد نصب خودکار ادامه پیدا می‌کند."
         else -> "نسخه‌ی ${ltr(release.version)} منتشر شده. فایل از صفحه‌ی رسمی ${ltr("GitHub Release")} و امن دانلود می‌شود."
     }
-    SDialog(visible = true, title = title, onDismissRequest = onDismiss, icon = if (downloading) Icons.Outlined.Download else Icons.Outlined.NewReleases, dismissible = !downloading) {
+    val installIcon = state is UpdateUiState.Ready || needsPermission
+    SDialog(visible = true, title = title, onDismissRequest = onDismiss, icon = when {
+        downloading -> Icons.Outlined.Download
+        installIcon -> Icons.Outlined.SystemUpdate
+        else -> Icons.Outlined.NewReleases
+    }, dismissible = !downloading) {
         val sx = LocalSx.current
         SParagraph(description, color = sx.textDim)
         Spacer(Modifier.height(12.dp))
@@ -197,10 +215,22 @@ internal fun AppUpdateDialog(state: UpdateUiState, onUpdate: (AppRelease) -> Uni
         } else {
             Spacer(Modifier.height(18.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (state !is UpdateUiState.Ready) {
-                    SButton(if (state is UpdateUiState.Error) "دوباره" else "دانلود و نصب", { onUpdate(release) }, Modifier.weight(1f), icon = Icons.Outlined.Download)
+                when {
+                    // Already on disk: install it again without downloading a second copy.
+                    state is UpdateUiState.Ready ->
+                        SButton("نصب دوباره", { onInstall(release) }, Modifier.weight(1f), icon = Icons.Outlined.SystemUpdate)
+                    // The one-time grant; the settings screen opens and the install resumes here.
+                    needsPermission ->
+                        SButton("اجازه‌ی نصب", { onInstall(release) }, Modifier.weight(1f), icon = Icons.Outlined.Settings)
+                    else ->
+                        SButton(if (state is UpdateUiState.Error) "دوباره" else "دانلود و نصب", { onUpdate(release) }, Modifier.weight(1f), icon = Icons.Outlined.Download)
                 }
-                SButton(if (state is UpdateUiState.Ready) "بستن" else "بعداً", onDismiss, Modifier.weight(1f), primary = false)
+                SButton(
+                    if (state is UpdateUiState.Ready || needsPermission) "بستن" else "بعداً",
+                    onDismiss,
+                    Modifier.weight(1f),
+                    primary = false,
+                )
             }
         }
     }
@@ -219,6 +249,8 @@ private fun updateMessageFa(message: String): String = when {
     message.startsWith("Download failed (code ") -> "دانلود انجام نشد ${ltr(message.substringAfter("Download failed "))}"
     message == "Download stopped unexpectedly" -> "دانلود ناگهان متوقف شد."
     message == "The downloaded APK could not be opened" -> "فایل ${ltr("APK")} دانلودشده باز نشد."
+    message == "The downloaded update is missing" || message == "The downloaded APK is gone before it could be installed" ->
+        "فایل ${ltr("APK")} دانلودشده پیدا نشد؛ دوباره دانلود کنید."
     message == "Downloaded APK URI is unavailable" -> "آدرس فایل ${ltr("APK")} در دسترس نیست."
     message == "The latest release has no readable version" -> "شماره‌ی نسخه‌ی جدید خوانا نیست."
     message.startsWith("Release ") && "does not include a signed APK" in message -> "این نسخه فایل ${ltr("APK")} امضاشده برای این گوشی ندارد."

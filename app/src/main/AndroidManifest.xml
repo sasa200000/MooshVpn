@@ -9,6 +9,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- In-app updates: after the release APK is downloaded, Android's own installer is opened
+         from inside the app instead of asking the user to find a download notification.
+         Declared (and only meaningful) so the "install unknown apps" toggle can be granted once. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- 1.0.1 extras: re-arm the untrusted Wi-Fi watcher after reboot/update. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Only requested when the user picks "trusted networks" mode: Android hides the Wi-Fi name (SSID) without it. -->
@@ -124,6 +128,17 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+
+        <!-- Hands a downloaded update APK to the system installer; paths in res/xml/update_paths.xml. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_paths" />
+        </provider>
 
         <service
             android:name=".ui.RouteSpeedTestService"

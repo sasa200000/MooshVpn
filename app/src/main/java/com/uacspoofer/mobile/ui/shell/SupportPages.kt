@@ -72,6 +72,7 @@ import com.uacspoofer.mobile.profiles.PhoneImportQr
 import com.uacspoofer.mobile.ui.LicensesDialog
 import com.uacspoofer.mobile.update.AppRelease
 import com.uacspoofer.mobile.update.AppUpdateManager
+import com.uacspoofer.mobile.update.InstallOutcome
 import com.uacspoofer.mobile.update.UpdateCheckResult
 import com.uacspoofer.mobile.update.UpdateUiState
 import kotlinx.coroutines.CoroutineScope
@@ -83,6 +84,13 @@ import kotlinx.coroutines.withContext
 internal object UpdateUi {
     var state by mutableStateOf<UpdateUiState>(UpdateUiState.Idle)
     var dialogVisible by mutableStateOf(false)
+
+    /** How often the grant screen may be reopened for one update before we stop nagging. */
+    private const val MAX_GRANT_ATTEMPTS = 3
+
+    /** Set only while the user is away on Android's install-grant screen; cleared on return. */
+    @Volatile private var awaitingGrant = false
+    private var grantAttempts = 0
 
     fun check(context: Context, scope: CoroutineScope, showDialog: Boolean) {
         if (state == UpdateUiState.Checking || state is UpdateUiState.Downloading) return
@@ -104,20 +112,80 @@ internal object UpdateUi {
         }
     }
 
+    /**
+     * Downloads the release APK and installs it from inside the app. When Android has never been
+     * allowed to install packages for this app, the one-time grant screen opens and the state
+     * waits for the user to come back ([install]).
+     */
     fun download(context: Context, scope: CoroutineScope, release: AppRelease) {
         if (state is UpdateUiState.Downloading) return
         val manager = AppUpdateManager(context.applicationContext)
+        awaitingGrant = false
+        grantAttempts = 0
         scope.launch {
             state = UpdateUiState.Downloading(release, 0)
             state = try {
-                manager.downloadAndInstall(release) { p -> state = UpdateUiState.Downloading(release, p) }
-                UpdateUiState.Ready(release, "دانلود تمام شد. برای نصب، اعلان دانلود را لمس کنید.")
+                when (val outcome = manager.downloadAndInstall(release) { p -> state = UpdateUiState.Downloading(release, p) }) {
+                    is InstallOutcome.Launched -> UpdateUiState.Ready(
+                        release,
+                        "Android installer opened. Confirm the update to finish.",
+                    )
+                    is InstallOutcome.NeedsPermission -> {
+                        askInstallPermission(manager, release)
+                    }
+                }
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 UpdateUiState.Error(e.message ?: "The update could not be downloaded", release)
             }
         }
     }
+
+    /** Installs an APK that is already on disk: no second download. */
+    fun install(context: Context, scope: CoroutineScope, release: AppRelease) {
+        if (state is UpdateUiState.Downloading) return
+        val manager = AppUpdateManager(context.applicationContext)
+        val apk = manager.lastDownloadedApk()
+        if (apk == null) {
+            // The file is gone; downloading again is the only way forward.
+            download(context, scope, release)
+            return
+        }
+        scope.launch {
+            state = if (manager.installDownloadedApk(apk)) {
+                awaitingGrant = false
+                UpdateUiState.Ready(release, "Android installer opened. Confirm the update to finish.")
+            } else {
+                askInstallPermission(manager, release)
+            }
+        }
+    }
+
+    /**
+     * The only step the app cannot perform: asking Android to let this app install packages.
+     * The screen opens every time it is asked for — a tap on the dialog always means the user
+     * wants it — and [awaitingGrant] records the trip so [resumePendingInstall] can carry on.
+     */
+    private fun askInstallPermission(manager: AppUpdateManager, release: AppRelease): UpdateUiState.NeedsInstallPermission {
+        grantAttempts++
+        awaitingGrant = true
+        manager.requestInstallPermission()
+        return UpdateUiState.NeedsInstallPermission(release)
+    }
+
+    /**
+     * Called from MainActivity.onResume, i.e. on the way back from the grant screen: install the
+     * pending APK right away, but only for the first [MAX_GRANT_ATTEMPTS] returns, so a refusal
+     * never turns into a settings loop. The dialog's own button keeps working after that.
+     */
+    fun resumePendingInstall(context: Context, scope: CoroutineScope) {
+        if (!awaitingGrant) return
+        awaitingGrant = false
+        if (grantAttempts >= MAX_GRANT_ATTEMPTS) return
+        val release = (state as? UpdateUiState.NeedsInstallPermission)?.release ?: return
+        install(context, scope, release)
+    }
+
 }
 
 private fun openUrl(context: Context, url: String) {
@@ -154,7 +222,8 @@ internal fun SupportPage(onBack: () -> Unit, onOpen: (Route) -> Unit) {
                     UpdateUiState.UpToDate -> "برنامه به‌روز است" to "نسخه‌ی ${BuildConfig.VERSION_NAME} آخرین نسخه است"
                     is UpdateUiState.Available -> "نسخه‌ی ${update.release.version} آماده است" to "برای دانلود و نصب لمس کنید"
                     is UpdateUiState.Downloading -> "در حال دانلود ${update.release.version}" to (update.progress?.let { "$it٪" } ?: "…")
-                    is UpdateUiState.Ready -> "دانلود تمام شد" to update.message
+                    is UpdateUiState.Ready -> "نصب آماده است" to "برای باز کردن نصب‌کننده لمس کنید"
+                    is UpdateUiState.NeedsInstallPermission -> "اجازه‌ی نصب لازم است" to "یک بار اجازه بدهید؛ نصب خودکار ادامه می‌یابد"
                     is UpdateUiState.Error -> "بررسی ناموفق بود" to "اتصال اینترنت را بررسی کنید و دوباره امتحان کنید"
                 }
                 SRow(
@@ -165,6 +234,9 @@ internal fun SupportPage(onBack: () -> Unit, onOpen: (Route) -> Unit) {
                     when (update) {
                         is UpdateUiState.Available -> UpdateUi.dialogVisible = true
                         is UpdateUiState.Downloading -> Unit
+                        // Both wait on a tap in the dialog; they open it rather than re-check.
+                        is UpdateUiState.Ready,
+                        is UpdateUiState.NeedsInstallPermission -> UpdateUi.dialogVisible = true
                         else -> UpdateUi.check(context, scope, showDialog = true)
                     }
                 }

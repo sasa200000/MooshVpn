@@ -290,6 +290,13 @@ private fun UpdateCheckOnStart() {
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { UpdateUi.check(context, scope, showDialog = true) }
     if (UpdateUi.dialogVisible) {
-        AppUpdateDialog(state = UpdateUi.state, onUpdate = { UpdateUi.download(context, scope, it) }, onDismiss = { UpdateUi.dialogVisible = false })
+        AppUpdateDialog(
+            state = UpdateUi.state,
+            onUpdate = { UpdateUi.download(context, scope, it) },
+            // NeedsInstallPermission (grant screen) or Ready (install again): both end in the
+            // same call, which installs the APK already on disk or re-opens the grant.
+            onInstall = { UpdateUi.install(context, scope, it) },
+            onDismiss = { UpdateUi.dialogVisible = false },
+        )
     }
 }

@@ -2,14 +2,18 @@ package com.uacspoofer.mobile.update
 
 import android.app.DownloadManager
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.provider.Settings
+import androidx.core.content.FileProvider
 import com.uacspoofer.mobile.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.math.max
@@ -29,6 +33,15 @@ internal sealed interface UpdateCheckResult {
     data class Available(val release: AppRelease) : UpdateCheckResult
 }
 
+/**
+ * What came of a finished download: the installer opened, or Android still wants the one-time
+ * grant that lets this app install packages ([AppUpdateManager.requestInstallPermission]).
+ */
+internal sealed interface InstallOutcome {
+    data class Launched(val apk: File) : InstallOutcome
+    data class NeedsPermission(val apk: File) : InstallOutcome
+}
+
 internal sealed interface UpdateUiState {
     data object Idle : UpdateUiState
     data object Checking : UpdateUiState
@@ -36,6 +49,8 @@ internal sealed interface UpdateUiState {
     data class Available(val release: AppRelease) : UpdateUiState
     data class Downloading(val release: AppRelease, val progress: Int?) : UpdateUiState
     data class Ready(val release: AppRelease, val message: String) : UpdateUiState
+    /** Downloaded, but Android needs the user to allow installs from this app once. */
+    data class NeedsInstallPermission(val release: AppRelease) : UpdateUiState
     data class Error(val message: String, val release: AppRelease? = null) : UpdateUiState
 }
 
@@ -95,10 +110,23 @@ internal class AppUpdateManager(context: Context) {
         }
     }
 
+    /**
+     * Downloads the release APK and installs it through Android's own installer — the update runs
+     * from inside the app, with no trip to the notifications or a file manager.
+     *
+     * Android only lets an app install a package it can hand over as a content:// URI (the APK is
+     * shared through FileProvider, see res/xml/update_paths.xml) and only after the user has
+     * allowed installs from this app once (Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES). That
+     * permission screen is the one step the app cannot do for itself, so it is opened by
+     * [requestInstallPermission] and the install resumes when the user comes back.
+     *
+     * The caller is told which of the two happened, so it can either say the installer is up or
+     * explain the one-time grant.
+     */
     suspend fun downloadAndInstall(
         release: AppRelease,
         onProgress: (Int?) -> Unit,
-    ) {
+    ): InstallOutcome {
         require(Uri.parse(release.apkUrl).scheme.equals("https", ignoreCase = true)) {
             "The release APK does not use HTTPS"
         }
@@ -122,7 +150,7 @@ internal class AppUpdateManager(context: Context) {
         while (true) {
             val snapshot = queryDownload(downloadManager, downloadId)
             when (snapshot.status) {
-                DownloadManager.STATUS_SUCCESSFUL -> return
+                DownloadManager.STATUS_SUCCESSFUL -> break
                 DownloadManager.STATUS_FAILED -> error("Download failed (code ${snapshot.reason})")
                 DownloadManager.STATUS_PENDING,
                 DownloadManager.STATUS_PAUSED,
@@ -136,7 +164,69 @@ internal class AppUpdateManager(context: Context) {
             }
             delay(DOWNLOAD_POLL_MS)
         }
+        val file = downloadedApkPath(downloadManager, downloadId)?.let(::File)
+        // Download Manager always writes into getExternalFilesDir(DOWNLOADS); fall back to the
+        // name we chose when the query cannot tell us the path.
+        val apk = file?.takeIf { it.isFile }
+            ?: File(appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), fileName).takeIf { it.isFile }
+            ?: error("The downloaded APK is gone before it could be installed")
+        lastInstalledApk = apk
+        preferences.edit().putString(KEY_LAST_APK, apk.absolutePath).apply()
+        return if (installDownloadedApk(apk)) {
+            InstallOutcome.Launched(apk)
+        } else {
+            InstallOutcome.NeedsPermission(apk)
+        }
     }
+
+    /**
+     * Hands [apk] to the system installer from inside the app. Returns false when Android has not
+     * let this app install packages yet — the caller opens [requestInstallPermission] and retries
+     * when the user comes back.
+     */
+    fun installDownloadedApk(apk: File): Boolean {
+        val context = appContext
+        check(apk.isFile && apk.length() > 0) { "The downloaded update is missing" }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+            return false
+        }
+        // A raw file:// path is refused since Android 7, so the APK leaves through the provider.
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apk)
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, APK_MIME_TYPE)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }
+            .getOrElse { error("Android installer is unavailable") }
+        return true
+    }
+
+    /** The APK waiting to be installed: persisted so it survives the settings screen and death. */
+    fun lastDownloadedApk(): File? =
+        (preferences.getString(KEY_LAST_APK, null)?.let(::File) ?: lastInstalledApk)
+            ?.takeIf { it.isFile }
+
+    /** The "install unknown apps" screen for this app; the user returns and installs. */
+    fun requestInstallPermission() {
+        val context = appContext
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }
+            .recoverCatching {
+                context.startActivity(
+                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }
+    }
+
+    private fun downloadedApkPath(downloadManager: DownloadManager, downloadId: Long): String? =
+        runCatching {
+            downloadManager.query(DownloadManager.Query().setFilterById(downloadId)).use { cursor ->
+                if (cursor == null || !cursor.moveToFirst()) return@use null
+                val column = cursor.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI)
+                if (column < 0) null else cursor.getString(column)?.removePrefix("file://")
+            }
+        }.getOrNull()
 
     /** The release APK that matches this device's ABIs (arm64-v8a preferred, else armeabi-v7a). */
     private fun resolveInstalledApkVariant(): String {
@@ -159,11 +249,15 @@ internal class AppUpdateManager(context: Context) {
     }
 
     companion object {
+        /** In-memory companion to the persisted key: the file just downloaded in this process. */
+        @Volatile internal var lastInstalledApk: File? = null
+
         internal const val REPOSITORY_URL = "https://github.com/sasa200000/MooshVpn"
         internal const val RELEASES_URL = "$REPOSITORY_URL/releases"
         private const val LATEST_RELEASE_API = "https://api.github.com/repos/sasa200000/MooshVpn/releases/latest"
         private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
         private const val PREFERENCES_NAME = "app_update_state"
+        private const val KEY_LAST_APK = "last_apk_path"
         private const val NETWORK_TIMEOUT_MS = 12_000
         private const val DOWNLOAD_POLL_MS = 450L
 
