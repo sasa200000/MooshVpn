@@ -123,9 +123,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" app/build/outputs/apk/release/MooshVpn-*-armeabi-v7a.apk app/build/outputs/apk/release/MooshVpn-*-arm64-v8a.apk app/build/outputs/apk/release/MooshVpn-*-universal.apk --title "MooshVpn $GITHUB_REF_NAME" --generate-notes
       - name: Publish APK to apk-builds branch
+        # Best-effort: GitHub rejects files over 100 MB in normal git, so the universal
+        # APK never goes to the branch (the artifact and the release carry it).
         if: github.ref == 'refs/heads/main'
+        continue-on-error: true
         run: |
-          mkdir /tmp/out && cp app/build/outputs/apk/release/*.apk /tmp/out/
+          mkdir /tmp/out
+          cp app/build/outputs/apk/release/*-armeabi-v7a.apk app/build/outputs/apk/release/*-arm64-v8a.apk /tmp/out/ 2>/dev/null || true
+          ls -la /tmp/out
           cd /tmp/out
           git init -q -b apk-builds
           git -c user.name=simorgh-ci -c user.email=ci@users.noreply.github.com add -A
