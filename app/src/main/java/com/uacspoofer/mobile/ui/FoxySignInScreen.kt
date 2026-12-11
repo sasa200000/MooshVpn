@@ -230,6 +230,19 @@ internal fun FoxySignInScreen(
     var solverAttempted by remember { mutableStateOf(false) }
     var challengeNote by remember { mutableStateOf<String?>(null) }
 
+    // homeText is @Composable, so every sentence the solver shows is computed here and captured:
+    // the coroutine below is not a composable context.
+    val solvingNote = homeText("Solving Mozilla's check…", "در حال حل بررسی موزیلا…")
+    val solvedNote = homeText(
+        "Check solved. Loading the page…",
+        "بررسی حل شد؛ صفحه در حال بارگذاری است…",
+    )
+    val captchaNote = homeText(
+        "Mozilla wants a CAPTCHA here; change the network (Wi-Fi / data) and try again.",
+        "موزیلا اینجا کپچا می‌خواهد؛ شبکه را عوض کن (وای‌فای/دیتا) و دوباره امتحان کن.",
+    )
+    val solveFailedPrefix = homeText("Could not solve the check (", "بررسی حل نشد (")
+
     /**
      * Solves Fastly's check in front of accounts.firefox.com the way the control plane already
      * does (FastlyChallengeSolver), then hands the clearance cookie to the WebView and reloads.
@@ -239,7 +252,7 @@ internal fun FoxySignInScreen(
         if (solving) return
         solverAttempted = true
         solving = true
-        challengeNote = homeText("Solving Mozilla's check…", "در حال حل بررسی موزیلا…")
+        challengeNote = solvingNote
         scope.launch {
             val result = try {
                 withContext(Dispatchers.IO) {
@@ -258,24 +271,15 @@ internal fun FoxySignInScreen(
             }
             solving = false
             result.onSuccess {
-                challengeNote = homeText(
-                    "Check solved. Loading the page…",
-                    "بررسی حل شد؛ صفحه در حال بارگذاری است…",
-                )
+                challengeNote = solvedNote
                 webView?.reload()
             }.onFailure { error ->
                 // A CAPTCHA cannot be solved from here; say so instead of looping.
                 challengeStuck = true
                 challengeNote = if (FoxyErrors.isCaptcha(error)) {
-                    homeText(
-                        "Mozilla wants a CAPTCHA here; change the network (Wi-Fi / data) and try again.",
-                        "موزیلا اینجا کپچا می‌خواهد؛ شبکه را عوض کن (وای‌فای/دیتا) و دوباره امتحان کن.",
-                    )
+                    captchaNote
                 } else {
-                    homeText(
-                        "Could not solve the check (",
-                        "بررسی حل نشد (",
-                    ) + error.message.orEmpty().take(90) + ")"
+                    solveFailedPrefix + error.message.orEmpty().take(90) + ")"
                 }
             }
         }
