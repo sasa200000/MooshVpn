@@ -10,6 +10,28 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="license"></a>
 </p>
 
+### تصاویر اپ / Screenshots
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/home-light-on.png" width="240" alt="home light"><br><sub>صفحه اصلی (روشن)</sub></td>
+    <td align="center"><img src="docs/images/home-dark-on.png" width="240" alt="home dark"><br><sub>صفحه اصلی (تیره)</sub></td>
+    <td align="center"><img src="docs/images/home-light-off.png" width="240" alt="disconnected"><br><sub>قبل از اتصال</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/servers.png" width="240" alt="servers"><br><sub>انتخاب سرور</sub></td>
+    <td align="center"><img src="docs/images/speed.png" width="240" alt="speed"><br><sub>تست سرعت</sub></td>
+    <td align="center"><img src="docs/images/engines.png" width="240" alt="engines"><br><sub>موتورهای اتصال</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/personalize.png" width="240" alt="personalize"><br><sub>شخصی‌سازی · رقص نور</sub></td>
+    <td align="center"><img src="docs/images/profile.png" width="240" alt="profile"><br><sub>پروفایل و اشتراک</sub></td>
+    <td align="center"><img src="docs/images/guide.png" width="240" alt="guide"><br><sub>راهنما</sub></td>
+  </tr>
+</table>
+
+<sub>۵۶ اسکرین‌شات کامل‌تر در [`docs/images/`](docs/images/) و [`docs/images/pages/`](docs/images/pages/) — همه به‌صورت خودکار توسط GitHub Actions از همین کد گرفته می‌شوند.</sub>
+
 <div dir="rtl">
 
 ## فارسی
