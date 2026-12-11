@@ -39,9 +39,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.uacspoofer.mobile.engine.foxy.ControlPlaneHttp
+import com.uacspoofer.mobile.engine.foxy.FastlyChallengeSolver
 import com.uacspoofer.mobile.engine.foxy.FirefoxAccountHeaders
 import com.uacspoofer.mobile.engine.foxy.FoxyAccount
 import com.uacspoofer.mobile.engine.foxy.FoxyErrors
+import com.uacspoofer.mobile.engine.foxy.MozillaBrowserLogin
 import com.uacspoofer.mobile.engine.foxy.MozillaReach
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
@@ -52,7 +55,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import com.uacspoofer.mobile.ui.theme.UacColors
 import java.lang.ref.WeakReference
 import org.json.JSONObject
@@ -185,6 +191,7 @@ internal fun FoxySignInScreen(
     var codeMessage by remember { mutableStateOf<String?>(null) }
     // Direct, or through the loopback split-ClientHello relay when Mozilla resets plain TLS.
     var reachReady by remember { mutableStateOf(false) }
+    var preparing by remember { mutableStateOf(true) }
     var reachNote by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         val mode = runCatching { MozillaReach.prepare(force = true) }.getOrDefault(MozillaReach.Mode.DIRECT)
@@ -201,6 +208,7 @@ internal fun FoxySignInScreen(
                 com.uacspoofer.mobile.logging.LogSource.SERVICE, "[FOXY] sign-in page direct",
             )
         }
+        preparing = false
         reachReady = true
     }
     DisposableEffect(Unit) { onDispose { WebViewReach.clear() } }
@@ -211,6 +219,56 @@ internal fun FoxySignInScreen(
     var progress by remember { mutableIntStateOf(0) }
     var challenge by remember { mutableStateOf(false) }
     var loadError by remember { mutableStateOf<String?>(null) }
+    // Fastly's check that the WebView cannot pass on its own: offer the real way out instead of
+    // leaving "wait a few seconds" on screen forever.
+    var challengeStuck by remember { mutableStateOf(false) }
+    var solving by remember { mutableStateOf(false) }
+    var solverAttempted by remember { mutableStateOf(false) }
+    var challengeNote by remember { mutableStateOf<String?>(null) }
+
+    /**
+     * Solves Fastly's check in front of accounts.firefox.com the way the control plane already
+     * does (FastlyChallengeSolver), then hands the clearance cookie to the WebView and reloads.
+     * Runs automatically the first time a challenge is confirmed, and again from the button.
+     */
+    fun trySolveChallenge() {
+        if (solving) return
+        solverAttempted = true
+        solving = true
+        challengeNote = homeText("Solving Mozilla's check…", "در حال حل بررسی موزیلا…")
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                withTimeoutOrNull(30_000L) {
+                    runCatching {
+                        FastlyChallengeSolver(ControlPlaneHttp.cookieJar)
+                            .solveAndInstall(challengedOrigin = "https://accounts.firefox.com")
+                    }
+                } ?: Result.failure(IllegalStateException("timeout"))
+            }
+            solving = false
+            result.onSuccess {
+                challengeNote = homeText(
+                    "Check solved. Loading the page…",
+                    "بررسی حل شد؛ صفحه در حال بارگذاری است…",
+                )
+                webView?.reload()
+            }.onFailure { error ->
+                // A CAPTCHA cannot be solved from here; say so instead of looping.
+                challengeStuck = true
+                challengeNote = if (FoxyErrors.isCaptcha(error)) {
+                    homeText(
+                        "Mozilla wants a CAPTCHA here; change the network (Wi-Fi / data) and try again.",
+                        "موزیلا اینجا کپچا می‌خواهد؛ شبکه را عوض کن (وای‌فای/دیتا) و دوباره امتحان کن.",
+                    )
+                } else {
+                    homeText(
+                        "Could not solve the check (",
+                        "بررسی حل نشد (",
+                    ) + error.message.orEmpty().take(90) + ")"
+                }
+            }
+        }
+    }
     val loadFailText = homeText(
         "Mozilla's sign-in page did not load (%s). Check the connection and go back to retry.",
         "صفحه‌ی ورود موزیلا باز نشد (%s). اینترنت را بررسی کنید یا شبکه را عوض کنید و دوباره وارد شوید.",
@@ -258,8 +316,8 @@ internal fun FoxySignInScreen(
                 )
             }
         }
-        if (busy || progress in 1..99) {
-            if (busy) {
+        if (busy || preparing || progress in 1..99) {
+            if (busy || preparing) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             } else {
                 LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
@@ -332,13 +390,16 @@ internal fun FoxySignInScreen(
                         }
                         val handler = android.os.Handler(android.os.Looper.getMainLooper())
                         var usingDefaultUa = false
-                        fun checkChallenge(view: WebView, retry: Boolean) {
+                        fun checkChallenge(view: WebView) {
                             runCatching {
                                 view.evaluateJavascript("document.title") { raw ->
                                     val title = raw?.trim('"').orEmpty()
                                     val inChallenge = isFastlyChallengeTitle(title)
                                     challenge = inChallenge
-                                    if (inChallenge && retry && !usingDefaultUa) {
+                                    if (!inChallenge) return@evaluateJavascript
+                                    if (!solverAttempted) {
+                                        trySolveChallenge()
+                                    } else if (!usingDefaultUa) {
                                         // Fastly compares the user agent with the browser it sees; a Firefox UA on
                                         // Android's Chromium WebView can keep the check spinning. Retry honestly.
                                         usingDefaultUa = true
@@ -346,6 +407,9 @@ internal fun FoxySignInScreen(
                                             view.settings.userAgentString = android.webkit.WebSettings.getDefaultUserAgent(view.context)
                                             view.reload()
                                         }
+                                    } else {
+                                        // Solver and honest user agent both failed: this exit is checked hard.
+                                        challengeStuck = true
                                     }
                                 }
                             }
@@ -400,9 +464,10 @@ internal fun FoxySignInScreen(
                                 runCatching { CookieManager.getInstance().flush() }
                                 runCatching { view.evaluateJavascript(WEBCHANNEL_HOOK_JS, null) }
                                 runCatching { view.evaluateJavascript(FORCE_LIGHT_JS, null) }
-                                checkChallenge(view, retry = false)
+                                checkChallenge(view)
                                 handler.removeCallbacksAndMessages(null)
-                                handler.postDelayed({ if (webView === view) checkChallenge(view, retry = true) }, CHALLENGE_UA_FALLBACK_MS)
+                                // Safety net: a challenge that appears without a fresh page-finished event.
+                                handler.postDelayed({ if (webView === view) checkChallenge(view) }, CHALLENGE_UA_FALLBACK_MS)
                             }
                         }
                         webChromeClient = object : WebChromeClient() {
@@ -423,16 +488,64 @@ internal fun FoxySignInScreen(
                     }
                 },
             )
-            if (challenge || loadError != null) {
+            // The prepare phase paints nothing; say what is happening instead of a white void.
+            if (preparing) {
                 Text(
-                    loadError ?: homeText(
-                        "Mozilla is checking the browser (security check). This takes a few seconds…",
-                        "موزیلا در حال بررسی امنیتی مرورگر است؛ چند ثانیه صبر کنید…",
-                    ),
-                    color = if (loadError != null) UacColors.ErrorRed else Color(0xFF3A424A),
+                    homeText("Opening Mozilla's sign-in page…", "در حال باز کردن صفحه‌ی موزیلا…"),
+                    color = Color(0xFF3A424A),
                     fontSize = 13.sp,
-                    modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Color(0xFFF4F6F8)).padding(16.dp),
+                    modifier = Modifier.fillMaxSize().background(Color.White).padding(20.dp),
                 )
+            }
+            if (challenge || loadError != null) {
+                Column(
+                    Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                        .background(Color(0xFFF4F6F8)).padding(16.dp),
+                ) {
+                    Text(
+                        loadError ?: homeText(
+                            "Mozilla is checking the browser (security check). This takes a few seconds…",
+                            "موزیلا در حال بررسی امنیتی مرورگر است؛ چند ثانیه صبر کنید…",
+                        ),
+                        color = if (loadError != null) UacColors.ErrorRed else Color(0xFF3A424A),
+                        fontSize = 13.sp,
+                    )
+                    if (challengeStuck && loadError == null) {
+                        Text(
+                            homeText(
+                                "This check did not pass here. Solve it in the app, or sign in with the Firefox browser instead.",
+                                "این بررسی روی این شبکه رد نشد. یا داخل برنامه حلش کن، یا با مرورگر Firefox وارد شو.",
+                            ),
+                            color = Color(0xFF3A424A),
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                        Row(Modifier.padding(top = 4.dp)) {
+                            TextButton(enabled = !solving, onClick = { trySolveChallenge() }) {
+                                Text(if (solving) "…" else homeText("Solve the check", "حل خودکار بررسی"))
+                            }
+                            TextButton(enabled = !solving, onClick = {
+                                // The installed Firefox (or any browser) reaches Mozilla with its own
+                                // network stack; the deep link comes back to the app.
+                                val opened = MozillaBrowserLogin.start(context)
+                                challengeNote = if (opened) {
+                                    homeText(
+                                        "Finish the sign-in in the browser; the app comes back on its own.",
+                                        "ورود را در مرورگر کامل کن؛ برنامه خودش برمی‌گردد.",
+                                    )
+                                } else {
+                                    homeText(
+                                        "No browser could be opened.",
+                                        "هیچ مرورگری برای باز کردن پیدا نشد.",
+                                    )
+                                }
+                            }) { Text(homeText("Sign in with Firefox browser", "ورود با مرورگر Firefox")) }
+                        }
+                    }
+                    challengeNote?.let { note ->
+                        Text(note, color = Color(0xFF3A424A), fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                    }
+                }
             }
         }
     }

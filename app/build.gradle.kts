@@ -39,8 +39,8 @@ android {
         applicationId = "com.moosh.vpn"
         minSdk = 24
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.0.5"
+        versionCode = 10
+        versionName = "1.0.6"
 
         buildConfigField("boolean", "TV_MODE", "false")
         buildConfigField(

@@ -107,7 +107,12 @@ internal fun GephPage(onBack: () -> Unit, onConnect: () -> Unit, onOpenCountries
         message = "در حال ساخت حساب رایگان Geph… (فقط بار اول، حدود یک دقیقه)"
         scope.launch {
             val r = withContext(Dispatchers.IO) { GephAccount.registerFree(context, { p -> progress = (p * 100).toInt() }, { false }) }
-            message = r.fold({ "حساب رایگان Geph ساخته شد." }, { "ساخت حساب ناموفق بود: ${it.message.orEmpty().take(120)}" })
+            message = r.fold(
+                { "حساب رایگان Geph ساخته شد." },
+                // The whole reason, not a truncated one: a failed registration is only
+                // actionable when the engine's own words are visible.
+                { "ساخت حساب ناموفق بود.\n${GephAccount.explain(it)}" },
+            )
             busy = false
             reloadAccount()
         }
@@ -253,7 +258,12 @@ internal fun GephPage(onBack: () -> Unit, onConnect: () -> Unit, onOpenCountries
             }
         }
         if (status.detail.isNotBlank() && status.phase != com.uacspoofer.mobile.engine.geph.GephPhase.IDLE) item(key = "status") {
-            SNote(status.detail)
+            SNote(status.detail + if (status.phase == com.uacspoofer.mobile.engine.geph.GephPhase.FAILED) {
+                com.uacspoofer.mobile.logging.AppLogRepository.entries.value
+                    .lastOrNull { entry -> entry.message.contains("[GEPH]") && entry.message.contains("failed", true) }
+                    ?.let { "\n" + GephAccount.explain(IllegalStateException(it.message.removePrefix("[GEPH] "))) }
+                    .orEmpty()
+            } else "")
         }
         message?.let { m -> item(key = "msg") { SNote(m) } }
         item(key = "refresh") {
@@ -261,7 +271,12 @@ internal fun GephPage(onBack: () -> Unit, onConnect: () -> Unit, onOpenCountries
                 SRow(Icons.Outlined.Refresh, "به‌روزرسانی فهرست کشورها", "از شبکه‌ی Geph") {
                     if (available && !busy) scope.launch {
                         val r = withContext(Dispatchers.IO) { GephProbe.refreshExits(context) }
-                        message = r.fold({ "${GephExits.countries(it, level).size} کشور" }, { "دریافت فهرست ناموفق بود" })
+                        // The exit list comes from the same broker as the free account, so a failure
+                        // here is the clearest test of whether the broker is reachable at all.
+                        message = r.fold(
+                            { "${GephExits.countries(it, level).size} کشور" },
+                            { "دریافت فهرست کشورها ناموفق بود.\n${GephAccount.explain(it)}" },
+                        )
                     }
                 }
             }

@@ -2,6 +2,9 @@ package com.uacspoofer.mobile.engine.geph
 
 import android.content.Context
 import com.uacspoofer.mobile.engine.wireguard.SecretFile
+import com.uacspoofer.mobile.logging.AppLogRepository
+import com.uacspoofer.mobile.logging.LogSource
+import kotlin.coroutines.cancellation.CancellationException
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -168,27 +171,91 @@ object GephAccount {
      * Makes an anonymous free account (no e-mail, no password, no file): the network's
      * proof-of-work puzzle, solved on the phone. [onProgress] gets 0..1. An account entered while
      * the puzzle ran is never replaced.
+     *
+     * The broker is reached through several fronts raced together, and the first one to answer
+     * wins, so a front that is down costs one attempt rather than the whole registration:
+     * `start_registration` is retried a few times, and the failure that ends the run carries the
+     * engine's own words so [explain] can say something actionable.
      */
     fun registerFree(context: Context, onProgress: (Double) -> Unit, cancelled: () -> Boolean): Result<GephCredential> = runCatching {
         GephEngine.withControl(context) { c ->
-            val index = c.startRegistration()
-            val deadline = System.currentTimeMillis() + 15 * 60_000L
+            var index: Int? = null
+            var attempts = 0
+            val deadline = System.currentTimeMillis() + 10 * 60_000L
             while (System.currentTimeMillis() < deadline) {
                 if (cancelled()) throw InterruptedException("cancelled")
-                val (progress, secret) = c.pollRegistration(index)
+                if (index == null) {
+                    try {
+                        index = c.startRegistration()
+                    } catch (failure: Exception) {
+                        if (failure is CancellationException) throw failure
+                        attempts++
+                        if (attempts >= 3) throw IllegalStateException("broker unreachable: ${failure.message.orEmpty().take(200)}", failure)
+                        AppLogRepository.warning(
+                            LogSource.SERVICE,
+                            "[GEPH] registration attempt $attempts failed: ${failure.message.orEmpty().take(200)}",
+                        )
+                        Thread.sleep(2_500)
+                        continue
+                    }
+                }
+                val idx = index ?: continue
+                val polled = try {
+                    c.pollRegistration(idx)
+                } catch (failure: Exception) {
+                    if (failure is CancellationException) throw failure
+                    // The engine died mid-registration; one fresh start is cheaper than a stuck loop.
+                    AppLogRepository.warning(
+                        LogSource.SERVICE,
+                        "[GEPH] registration poll failed: ${failure.message.orEmpty().take(200)}",
+                    )
+                    index = null
+                    Thread.sleep(1_500)
+                    continue
+                }
+                val (progress, secret) = polled
                 onProgress(progress.coerceIn(0.0, 1.0))
                 if (secret != null) {
                     val code = normalizeSecret(secret) ?: throw IllegalStateException("bad account code")
                     synchronized(this) {
-                        credential(context)?.let { return@withControl it }
+                        credential(context)?.let { existing -> return@withControl existing }
                         save(context, GephCredential.Secret(code))
                     }
                     return@withControl GephCredential.Secret(code)
                 }
                 Thread.sleep(1_500)
             }
-            throw IllegalStateException("the free-account puzzle did not finish in 15 minutes")
+            throw IllegalStateException(
+                "puzzle timeout: ساخت حساب رایگان تمام وقت (۱۰ دقیقه) طول کشید و پازل بروکر از این شبکه تمام نشد",
+            )
         }
+    }
+
+    /**
+     * A failed registration, in words: what the person should do first, then what the engine said.
+     * Every caller shows this instead of `throwable.message`, so the user never sees a bare
+     * "failed" with no reason.
+     */
+    fun explain(error: Throwable?): String {
+        val raw = error?.message.orEmpty().ifBlank { error?.javaClass?.simpleName.orEmpty() }
+        val lowered = raw.lowercase()
+        val advice = when {
+            raw.isBlank() -> "دلیلی ثبت نشد؛ لاگ برنامه را ببین."
+            lowered.contains("captcha") ->
+                "بروکر Geph تأیید ضدربات خواست؛ چند دقیقه بعد یا با شبکه‌ی دیگری دوباره امتحان کن."
+            lowered.contains("broker") || lowered.contains("timed out") ||
+                lowered.contains("fronted") || lowered.contains("connection") ||
+                lowered.contains("unreachable") || lowered.contains("dns") ->
+                "بروکر Geph از این شبکه جواب نداد. اینترنت را عوض کن (وای‌فای/دیتا) و دوباره امتحان کن."
+            lowered.contains("puzzle") || lowered.contains("registration") ->
+                "پازل ساخت حساب تمام وقت (۱۰ دقیقه) طول کشید؛ شبکه را عوض کن و دوباره امتحان کن."
+            lowered.contains("libgeph") || lowered.contains("did not start") || lowered.contains("could not start") ->
+                "موتور Geph بالا نیامد. برنامه را ببند و دوباره باز کن؛ اگر دوباره شد، نسخه را نصب نو کن."
+            lowered.contains("code") || lowered.contains("secret") || lowered.contains("replaced") ->
+                "کد حساب پذیرفته نشد؛ کد تازه را از برنامه‌ی Geph وارد کن."
+            else -> "ساخت حساب رایگان ناموفق بود."
+        }
+        return if (raw.isBlank()) advice else "$advice\nجزئیات: $raw"
     }
 
     const val MSG_BAD_CODE = "کد حساب Geph باید فقط عدد باشد (۱۶ تا ۴۰ رقم)."
