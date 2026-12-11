@@ -504,7 +504,7 @@ class UacVpnService : VpnService() {
         underlyingNetwork: Network,
     ): android.os.ParcelFileDescriptor? {
         return Builder()
-            .setSession("Blackdey Route MTU Probe")
+            .setSession("MooshVpn Route MTU Probe")
             .setBlocking(false)
             .setMtu(settings.tunMtu)
             .addAddress(settings.tunAddress, 32)

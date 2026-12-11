@@ -1,4 +1,4 @@
-# Blackdey (بلک دی): handoff
+# MooshVpn: handoff
 
 Android VPN client (Kotlin, Jetpack Compose), Persian / RTL UI with Vazirmatn UI FD.
 A modified fork of an AGPL-3.0 project (see `NOTICE.md`, `LICENSE`, `THIRD_PARTY_NOTICES.md`).
@@ -10,8 +10,8 @@ This file is enough to continue from the repository alone. No secrets are kept h
   (tags `v*` also publish a GitHub Release; do not tag without the owner's go-ahead).
 - The workflow builds `libfoxybox.so` (Vauth/sing-box `v1.0.0-masque`, pinned commit) with Go,
   then `./gradlew :app:assembleRelease`, signs with the release key from repository secrets,
-  uploads the artifact `Blackdey-apk` and force-pushes the APK to branch `apk-builds`.
-- Output: `Blackdey-<versionName>-arm64-v8a.apk` (arm64-v8a only; Rubah needs the arm64 binary).
+  uploads the artifact `MooshVpn-apk` and force-pushes the APK to branch `apk-builds`.
+- Output: `MooshVpn-<versionName>-arm64-v8a.apk` (arm64-v8a only; Rubah needs the arm64 binary).
 - Release builds use R8 (full mode is the AGP 8 default) with resource shrinking.
   `app/src/main/baseline-prof.txt` is a hand-written baseline profile installed by
   `androidx.profileinstaller`.
@@ -155,7 +155,7 @@ See the bottom of this file (kept current by whoever works on it).
   filter, on-device behaviour, TCP_INFO-based fragment ACK wait on Android.
 
 ### 2026-11-27: `v2-ui` branch (UI overhaul + brand), worktree /workspace/work/simorgh-ui
-- Brand: user-visible name is **Blackdey** (Persian «بلک دی») everywhere: app label (`values` /
+- Brand: user-visible name is **MooshVpn** everywhere: app label (`values` /
   `values-fa` `app_name`), notifications, widget, share/clipboard labels, guide, about, README.
   `applicationId app.simorgh.vpn`, the Kotlin package `com.uacspoofer.mobile` and shared-pref /
   keystore names stay unchanged so updates and signing keep working. `update/` untouched.
@@ -191,7 +191,7 @@ See the bottom of this file (kept current by whoever works on it).
   their own inner layouts on the shared chrome (not rewritten row by row); device testing.
 
 ### 2026-11-28: repository
-- Source and releases live at https://github.com/luciferee6ih/blackdey (update checker API, /releases/latest fallback, about page, README).
+- Source and releases live at https://github.com/sasa200000/MooshVpn (update checker API, /releases/latest fallback, about page, README).
 
 ### 2026-11-28: `v4` branch
 - One servers screen: Route.CONFIGS / TOR_COUNTRIES / POW_COUNTRIES / FOXY_COUNTRIES open

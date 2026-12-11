@@ -18,7 +18,7 @@ enum class FoxyProtocol(val id: String, val version: Int, val label: String) {
     }
 }
 
-/** Engine Blackdey switches to when every Firefox VPN path is unusable. */
+/** Engine MooshVpn switches to when every Firefox VPN path is unusable. */
 enum class FoxyFallback(val id: String) {
     PARVAZ("parvaz"),
     SHAHPAR("shahpar"),

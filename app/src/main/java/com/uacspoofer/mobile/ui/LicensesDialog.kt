@@ -69,8 +69,8 @@ internal fun LicensesDialog(onDismiss: () -> Unit) {
             )
             Text(
                 homeText(
-                    "Blackdey is free software under AGPL-3.0. Full source:",
-                    "بلک دی نرم‌افزار آزاد با مجوز AGPL-3.0 است. کد کامل:",
+                    "MooshVpn is free software under AGPL-3.0. Full source:",
+                    "MooshVpn نرم‌افزار آزاد با مجوز AGPL-3.0 است. کد کامل:",
                 ),
                 color = UacColors.TextSecondary,
                 fontSize = 12.sp,

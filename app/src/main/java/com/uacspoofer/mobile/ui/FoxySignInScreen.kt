@@ -62,9 +62,9 @@ import org.json.JSONObject
  *
  * How it works: Mozilla's own accounts.firefox.com page runs in a WebView in the
  * Firefox-desktop "WebChannel" context. The user types their email, password and any
- * verification / two-step code on Mozilla's page; Blackdey never sees the password. When
+ * verification / two-step code on Mozilla's page; MooshVpn never sees the password. When
  * Mozilla finishes, the page sends `fxaccounts:login` over the WebChannel with a session
- * token; Blackdey exchanges it for OAuth tokens scoped to the VPN and destroys the session.
+ * token; MooshVpn exchanges it for OAuth tokens scoped to the VPN and destroys the session.
  */
 private const val FXA_CHANNEL_ID = "account_updates"
 private const val CMD_FXA_STATUS = "fxaccounts:fxa_status"

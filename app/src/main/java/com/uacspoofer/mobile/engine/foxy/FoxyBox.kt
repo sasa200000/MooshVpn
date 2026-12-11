@@ -16,13 +16,13 @@ class FoxyUnusableException(message: String) : IllegalStateException(message)
 
 /**
  * Runs the Foxy sing-box fork (Vauth/sing-box v1.0.0-masque, GPL-3.0) as a separate
- * executable, not as an in-process gomobile AAR. Blackdey already ships two gomobile
+ * executable, not as an in-process gomobile AAR. MooshVpn already ships two gomobile
  * runtimes (libv2ray and Psiphon, patched to load different libgojni copies); a third
  * gomobile AAR would add another `go.Seq` class set and Go runtime in the same process.
  * A child process avoids every JNI/class/symbol clash and a sing-box crash cannot take
  * the app down: the coordinator sees the process exit and recovers or falls back.
  *
- * The child runs with Blackdey's UID, and Blackdey excludes its own package from the VPN,
+ * The child runs with MooshVpn's UID, and MooshVpn excludes its own package from the VPN,
  * so its sockets to Mozilla's edge never loop through the tunnel.
  */
 internal class FoxyBox(context: Context) {
@@ -194,7 +194,7 @@ internal object FoxyBoxConfig {
             .put("server", edgeAddress ?: candidate.host)
             .put("server_port", candidate.port)
             .put("version", version)
-            // Blackdey steps H3 -> H2 -> H1.1 itself after measuring each one,
+            // MooshVpn steps H3 -> H2 -> H1.1 itself after measuring each one,
             // so sing-box must not silently downgrade inside an attempt.
             .put("disable_version_fallback", true)
             // Static header: the CLI has no Libbox.setBearerToken; the pass is rotated by

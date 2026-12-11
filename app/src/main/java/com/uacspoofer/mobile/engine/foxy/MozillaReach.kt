@@ -24,7 +24,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * How Blackdey reaches Mozilla's account and VPN control servers (accounts.firefox.com,
+ * How MooshVpn reaches Mozilla's account and VPN control servers (accounts.firefox.com,
  * api/oauth.accounts.firefox.com, vpn.mozilla.org, the server list) when the plain TLS handshake
  * is reset by the filter.
  *

@@ -36,18 +36,18 @@ android {
     ndkVersion = "26.3.11579264"
 
     defaultConfig {
-        applicationId = "app.simorgh.vpn"
+        applicationId = "com.moosh.vpn"
         minSdk = 24
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.0.4"
+        versionCode = 9
+        versionName = "1.0.5"
 
         buildConfigField("boolean", "TV_MODE", "false")
         buildConfigField(
             "String",
             "SIGNING_CERT_SHA256",
             "\"" + (providers.gradleProperty("signingCertSha256").orNull
-                ?: "BB:0A:4F:E8:DC:12:DD:E8:36:30:18:7E:E7:FC:08:26:AC:E1:B2:46:4C:D3:49:64:49:A8:EA:AB:76:88:7E:ED") + "\"",
+                ?: "AC:BF:B5:D9:D4:87:E9:AB:25:13:33:A1:B2:FB:2B:C6:49:35:F1:74:B8:98:36:7C:4B:38:C3:5E:AC:9E:EB:7F") + "\"",
         )
         buildConfigField("boolean", "GPS_MOCK_TEST", "false")
 
@@ -125,7 +125,7 @@ android {
         buildConfig = true
     }
 
-    // One APK per ABI (no universal APK): Blackdey-<version>-armeabi-v7a.apk and -arm64-v8a.apk.
+    // One APK per ABI (no universal APK): MooshVpn-<version>-armeabi-v7a.apk and -arm64-v8a.apk.
     // The split list also limits the CMake build to these two ABIs.
     splits {
         abi {
@@ -166,9 +166,9 @@ android.applicationVariants.configureEach {
         val abi = apkOutput.getFilter("ABI") ?: "universal"
         apkOutput.versionCodeOverride = baseCode * 10 + (abiVersionSuffix[abi] ?: 0)
         if (gpsMockTest && buildType.name == "debug") {
-            apkOutput.outputFileName = "Blackdey-${version}-gps-mock-test-${abi}.apk"
+            apkOutput.outputFileName = "MooshVpn-${version}-gps-mock-test-${abi}.apk"
         } else if (buildType.name == "release") {
-            apkOutput.outputFileName = "Blackdey-${version}-${abi}.apk"
+            apkOutput.outputFileName = "MooshVpn-${version}-${abi}.apk"
         }
     }
 }

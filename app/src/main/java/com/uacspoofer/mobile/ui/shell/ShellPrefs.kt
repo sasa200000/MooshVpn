@@ -12,9 +12,12 @@ enum class ButtonStyle(val fa: String) { SOFT("نرم"), RING("حلقه"), FILLE
 enum class AnimLevel(val fa: String) { FULL("کامل"), REDUCED("کم"), OFF("خاموش") }
 /** Hero look behind the power button. */
 enum class HeroStyle(val fa: String) { ARCS("سه کمان"), SOLID("یک‌رنگ"), MINIMAL("ساده") }
+/** «رقص نور» halo shape: the light band drawn around the connect button and the cards. */
+enum class DanceShape(val fa: String) { RINGS("حلقه‌ها"), PULSE("تپش"), WAVE("موج"), GEM("نگین") }
 enum class HomeCard(val fa: String) {
     LOCATION("مکان انتخابی"), SHORTCUTS("مکان هوشمند و اخیر"), MAP("نقشه"),
-    TIME("زمان محافظت"), ENGINE("موتور اتصال"), USAGE("مصرف داده"), AUTOCONNECT("اتصال خودکار"),
+    LIVE("دانلود و آپلود (رقص نور)"), TIME("زمان محافظت"), ENGINE("موتور اتصال"),
+    USAGE("مصرف داده"), AUTOCONNECT("اتصال خودکار"),
 }
 
 @Immutable
@@ -28,6 +31,11 @@ data class ShellPrefs(
     val button: ButtonStyle = ButtonStyle.SOFT,
     val anim: AnimLevel = AnimLevel.FULL,
     val hero: HeroStyle = HeroStyle.ARCS,
+    /** «رقص نور»: rainbow halos that step colour once per second. */
+    val lightDance: Boolean = true,
+    val danceShape: DanceShape = DanceShape.RINGS,
+    /** The live «موج دریا» graph in settings. */
+    val danceWave: Boolean = true,
     /** Map pan/pulse. Still capped by the power mode (SAVER: pan only, ULTRA: static). */
     val mapAnim: Boolean = true,
     val cards: List<HomeCard> = HomeCard.entries.toList(),
@@ -88,6 +96,9 @@ class ShellPrefsStore private constructor(context: Context) {
             .putString("button", next.button.name)
             .putString("anim", next.anim.name)
             .putString(KEY_HERO, next.hero.name)
+            .putBoolean(KEY_LIGHT_DANCE, next.lightDance)
+            .putString(KEY_DANCE_SHAPE, next.danceShape.name)
+            .putBoolean(KEY_DANCE_WAVE, next.danceWave)
             .putBoolean(KEY_MAP_ANIM, next.mapAnim)
             .putString(KEY_CARDS, next.cards.joinToString(",") { it.name })
             .putString(KEY_HIDDEN, next.hidden.joinToString(",") { it.name })
@@ -109,6 +120,9 @@ class ShellPrefsStore private constructor(context: Context) {
             button = enumOr(prefs.getString("button", null), ButtonStyle.SOFT),
             anim = enumOr(prefs.getString("anim", null), if (lowRam) AnimLevel.REDUCED else AnimLevel.FULL),
             hero = enumOr(prefs.getString(KEY_HERO, null), HeroStyle.ARCS),
+            lightDance = prefs.getBoolean(KEY_LIGHT_DANCE, true),
+            danceShape = enumOr(prefs.getString(KEY_DANCE_SHAPE, null), DanceShape.RINGS),
+            danceWave = prefs.getBoolean(KEY_DANCE_WAVE, true),
             mapAnim = prefs.getBoolean(KEY_MAP_ANIM, true),
             cards = cards,
             hidden = prefs.getString(KEY_HIDDEN, null)?.split(',')?.mapNotNull { n -> HomeCard.entries.firstOrNull { it.name == n } }?.toSet()
@@ -131,6 +145,9 @@ class ShellPrefsStore private constructor(context: Context) {
         private const val KEY_HIDDEN = "hidden2"
         private const val KEY_RADIUS = "radius2"
         private const val KEY_HERO = "hero"
+        private const val KEY_LIGHT_DANCE = "light_dance"
+        private const val KEY_DANCE_SHAPE = "dance_shape"
+        private const val KEY_DANCE_WAVE = "dance_wave"
         private const val KEY_MAP_ANIM = "map_anim"
         private val writer = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "shell-prefs").apply { isDaemon = true } }
         @Volatile private var instance: ShellPrefsStore? = null

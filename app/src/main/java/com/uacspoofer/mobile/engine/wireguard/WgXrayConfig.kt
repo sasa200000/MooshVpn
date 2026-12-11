@@ -70,7 +70,7 @@ object WgXrayConfig {
             .put("address", JSONArray(t.addresses))
             .put("peers", peers)
             .put("mtu", t.mtu)
-            // Userspace stack: Blackdey has no kernel WireGuard and must never need root.
+            // Userspace stack: MooshVpn has no kernel WireGuard and must never need root.
             .put("noKernelTun", true)
             .put("domainStrategy", if (v6) "ForceIP" else "ForceIPv4")
         if (t.reserved.size == 3) wgSettings.put("reserved", JSONArray(t.reserved))

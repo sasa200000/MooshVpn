@@ -48,14 +48,14 @@ x86_64      494154A10429A43494D14AC1A78F44870206121D6E8AFBEE6ED94CF3CF68999A
 - Build instructions: [Zeptun on Android](core/zeptun/README.md)
 - Upstream: https://github.com/Noisemux/zeptun
 
-## Blackdey PoW · WARP core (vendored)
+## MooshVpn PoW · WARP core (vendored)
 
 - Purpose: outer WARP / MASQUE / WireGuard hop for the the PoW engine engine
 - License: GNU Affero GPL v3
 - Bundled license and trademark notice: `core/aether/LICENSE` and `core/aether/TRADEMARK.md`
 - Location: `core/aether/` (plus `core/quiche/` for QUIC)
 
-## Blackdey Direct Core
+## MooshVpn Direct Core
 
 - Artifact: `libDirect.so` for Engine 4, with a separate Android JNI bridge
 - Source attribution: includes transport primitives adapted from the Aether project

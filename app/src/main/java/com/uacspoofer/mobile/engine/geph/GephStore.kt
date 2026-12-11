@@ -85,7 +85,7 @@ class GephStore private constructor(context: Context) {
         runCatching { GephExits.parse(JSONObject(exitsFile().readText())) }.getOrDefault(emptyList())
 
     companion object {
-        private const val PREFS = "blackdey_geph_v1"
+        private const val PREFS = "mooshvpn_geph_v1"
         private const val KEY_COUNTRY = "country"
         private const val KEY_CITY = "city"
         private const val KEY_DIRECT = "allow_direct"

@@ -6,7 +6,7 @@ import com.uacspoofer.mobile.profiles.Base64Codec
 import java.util.UUID
 
 /**
- * WireGuard tunnels for Blackdey's WireGuard engine. They run on the bundled Xray core's
+ * WireGuard tunnels for MooshVpn's WireGuard engine. They run on the bundled Xray core's
  * `wireguard` outbound (userspace, no kernel module, no new native library).
  *
  * Sources: the user's own `.conf` / `wireguard://` link, Proton VPN (signed in with the user's own

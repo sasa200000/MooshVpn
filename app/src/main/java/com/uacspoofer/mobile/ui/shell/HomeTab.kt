@@ -65,6 +65,7 @@ import com.uacspoofer.mobile.engine.pow.PowEngineStore
 import com.uacspoofer.mobile.engine.pow.PowStatusStore
 import com.uacspoofer.mobile.engine.tor.TorStatusStore
 import com.uacspoofer.mobile.profiles.ProfileStore
+import com.uacspoofer.mobile.vpn.TrafficStatsStore
 import com.uacspoofer.mobile.simorgh.CurrentLocation
 import com.uacspoofer.mobile.simorgh.ExitIpChecker
 import com.uacspoofer.mobile.simorgh.ExitPhase
@@ -117,7 +118,7 @@ fun HomeTab(
         verticalArrangement = Arrangement.spacedBy(gap),
     ) {
         item(key = "hero", contentType = "hero") {
-            HomeHero(state, topInset, onPrimary) { ShellPrefsStore.get(context).toggleTheme() }
+            HomeHero(state, topInset, onPrimary, prefs.lightDance) { ShellPrefsStore.get(context).toggleTheme() }
         }
         item(key = "status", contentType = "status") { StatusLine(state, location) }
         var i = 0
@@ -161,6 +162,7 @@ private fun HomeCardContent(
         HomeCard.SHORTCUTS -> ShortcutTiles(onConnect)
         HomeCard.MAP -> MapCard(location, listState)
         HomeCard.TIME -> ProtectedCard()
+        HomeCard.LIVE -> LiveDanceCard(state)
         HomeCard.ENGINE -> EngineCard(state, location, onOpenEngines)
         HomeCard.USAGE -> UsageCard()
         HomeCard.AUTOCONNECT -> AutoConnectCard()
@@ -170,7 +172,7 @@ private fun HomeCardContent(
 // ---------------------------------------------------------------- hero + status
 
 @Composable
-private fun HomeHero(state: ConnectionState, topInset: Dp, onPrimary: () -> Unit, onToggleTheme: () -> Unit) {
+private fun HomeHero(state: ConnectionState, topInset: Dp, onPrimary: () -> Unit, lightDance: Boolean, onToggleTheme: () -> Unit) {
     val sx = LocalSx.current
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
         // Proportions of the approved mockup (412 dp wide): visible hero 238, button 118.
@@ -191,7 +193,7 @@ private fun HomeHero(state: ConnectionState, topInset: Dp, onPrimary: () -> Unit
                     Modifier.size(30.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)),
                 )
                 Spacer(Modifier.width(8.dp))
-                SText("بلک دی", size = 19.sp, weight = FontWeight.Bold, color = sx.text)
+                SText("MooshVpn", size = 19.sp, weight = FontWeight.Bold, color = sx.text)
             }
             RoundIconButtonFlat(
                 Icons.Outlined.Palette,
@@ -199,12 +201,22 @@ private fun HomeHero(state: ConnectionState, topInset: Dp, onPrimary: () -> Unit
                 Modifier.align(Alignment.TopEnd).padding(top = topInset + 8.dp, end = 10.dp),
                 "تغییر پوسته",
             )
-            PowerButton(
-                state = state,
-                diameter = button,
-                onClick = onPrimary,
-                modifier = Modifier.align(Alignment.BottomCenter).zIndex(2f),
-            )
+            // «رقص نور»: canary-yellow ring before connect, a per-second rainbow ring after.
+            Box(Modifier.align(Alignment.BottomCenter).zIndex(2f)) {
+                val dancePhase = rememberDancePhase(lightDance && sx.anim != AnimLevel.OFF)
+                PowerButton(
+                    state = state,
+                    diameter = button,
+                    onClick = onPrimary,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+                DanceRing(
+                    enabled = lightDance,
+                    connected = state == ConnectionState.CONNECTED,
+                    phase = dancePhase,
+                    modifier = Modifier.size(ring + 12.dp).align(Alignment.Center),
+                )
+            }
         }
     }
 }
@@ -350,6 +362,8 @@ private fun LocationCard(state: ConnectionState, location: CurrentLocation, onOp
         mismatch.isNotEmpty() -> { title = placeLabel(code, null); subtitle = "مکان انتخاب‌شده · خروجی واقعی: ${countryName(mismatch)}" }
         else -> { title = placeLabel(code, city); subtitle = if (state == ConnectionState.CONNECTED && !location.showingSelection) "مکان فعلی" else "مکان انتخاب‌شده" }
     }
+    val dance = LocalLightDance.current
+    DanceCard(dance.phase, Modifier.fillMaxWidth(), cornerDp = sx.radius, enabled = dance.enabled) {
     Row(
         Modifier.fillMaxWidth().sxCard(sx).sxClick(onOpenLocations).padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -369,6 +383,7 @@ private fun LocationCard(state: ConnectionState, location: CurrentLocation, onOp
         } else {
             Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = sx.textDim, modifier = Modifier.size(24.dp))
         }
+    }
     }
 }
 
@@ -615,14 +630,17 @@ private fun EngineCard(state: ConnectionState, location: CurrentLocation, onOpen
             }
         }
     }
+    val dance = LocalLightDance.current
+    DanceCard(dance.phase, Modifier.fillMaxWidth(), cornerDp = sx.radius, enabled = dance.enabled) {
     Column(Modifier.fillMaxWidth().height(96.dp).sxCard(sx).sxClick(onOpenEngines).padding(horizontal = 14.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            SText("موتور اتصال", size = 13.sp, color = sx.textDim, modifier = Modifier.weight(1f))
+            SText("موتور اتصال · پروتکل", size = 13.sp, color = sx.textDim, modifier = Modifier.weight(1f))
             Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = sx.textDim, modifier = Modifier.size(20.dp))
         }
         Spacer(Modifier.weight(1f))
         SText(if (state == ConnectionState.CONNECTED) "متصل با:" else if (auto.enabled) "انتخاب:" else "موتور:", size = 11.sp, color = sx.textDim)
         SText(if (protocol.isNotEmpty()) "$base · $protocol" else base, size = 14.5.sp, weight = FontWeight.Bold, ltr = true)
+    }
     }
 }
 
@@ -683,5 +701,61 @@ internal fun RoundIconButtonFlat(
 ) {
     Box(modifier.size(48.dp).clip(CircleShape).sxClick(onClick), contentAlignment = Alignment.Center) {
         Icon(icon, description, tint = tint, modifier = Modifier.size(iconSize))
+    }
+}
+
+/**
+ * Live card: download and upload rates with a rainbow halo and the «موج دریا» graph, its
+ * colour stepping once per second. Hidden by default; the user adds it from Personalize.
+ */
+@Composable
+private fun LiveDanceCard(state: ConnectionState) {
+    val sx = LocalSx.current
+    val dance = LocalLightDance.current
+    val stats by TrafficStatsStore.stats.collectAsStateWithLifecycle()
+    val down = stats.downloadBytesPerSecond
+    val up = stats.uploadBytesPerSecond
+    DanceCard(dance.phase, Modifier.fillMaxWidth(), cornerDp = sx.radius, enabled = dance.enabled) {
+        Column(Modifier.fillMaxWidth().sxCard(sx).padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SText("دانلود و آپلود", size = 13.sp, color = sx.textDim, modifier = Modifier.weight(1f))
+                SText(
+                    if (state == ConnectionState.CONNECTED) "رقص نور روشن" else "رقص نور",
+                    size = 11.sp,
+                    color = if (state == ConnectionState.CONNECTED) sx.accent else sx.textFaint,
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.Bottom) {
+                Column(Modifier.weight(1f)) {
+                    SText(fmtRate(down), size = 18.sp, weight = FontWeight.Bold, color = rainbowColor(dance.phase.value), ltr = true)
+                    SText("دانلود", size = 11.sp, color = sx.textDim)
+                }
+                Column(Modifier.weight(1f)) {
+                    SText(fmtRate(up), size = 18.sp, weight = FontWeight.Bold, color = rainbowColor(dance.phase.value + 0.5f), ltr = true)
+                    SText("آپلود", size = 11.sp, color = sx.textDim)
+                }
+            }
+            if (dance.wave) {
+                Spacer(Modifier.height(8.dp))
+                LightDanceWave(
+                    phase = dance.phase,
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    downloadBps = down,
+                    uploadBps = up,
+                )
+            }
+        }
+    }
+}
+
+/** "1.2 MB/s" from a byte-per-second rate. */
+private fun fmtRate(bytesPerSecond: Long): String {
+    val v = bytesPerSecond.coerceAtLeast(0L).toDouble()
+    return when {
+        v >= 1_073_741_824.0 -> String.format(java.util.Locale.US, "%.1f GB/s", v / 1_073_741_824.0)
+        v >= 1_048_576.0 -> String.format(java.util.Locale.US, "%.1f MB/s", v / 1_048_576.0)
+        v >= 1_024.0 -> String.format(java.util.Locale.US, "%.0f KB/s", v / 1_024.0)
+        else -> "${v.toLong()} B/s"
     }
 }

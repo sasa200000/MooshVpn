@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Colorize
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
@@ -183,6 +184,50 @@ fun PersonalizeScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
                         }
                         Spacer(Modifier.height(6.dp))
                         SText(h.fa, size = 12.5.sp, color = if (on) sx.accent else sx.textDim)
+                    }
+                }
+            }
+        }
+        item(key = "dance-t") { SectionTitle("رقص نور") }
+        item(key = "dance") {
+            Column(Modifier.fillMaxWidth().sxCard(sx).padding(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconBox(Icons.Outlined.AutoAwesome, size = 40.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        SText("رقص نور", size = 15.sp, weight = FontWeight.SemiBold)
+                        SText("هاله‌ی رنگین‌کمانی دور دکمه و کارت‌ها؛ هر ثانیه رنگ عوض می‌شود", size = 12.sp, color = sx.textDim, maxLines = 2)
+                    }
+                    SToggle(p.lightDance, { v -> store.update { it.copy(lightDance = v) } })
+                }
+                if (p.lightDance) {
+                    DividerLine(Modifier.padding(vertical = 10.dp))
+                    SText("شکل رقص نور", size = 14.5.sp, weight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DanceShape.entries.forEach { d ->
+                            val on = d == p.danceShape
+                            Column(
+                                Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                                    .background(if (on) sx.accent.copy(alpha = 0.12f) else sx.surfaceHigh.copy(alpha = 0.4f))
+                                    .then(if (on) Modifier.border(1.5.dp, sx.accent, RoundedCornerShape(14.dp)) else Modifier)
+                                    .sxClick { store.update { it.copy(danceShape = d) } }.padding(vertical = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) { SText(d.fa, size = 12.5.sp, color = if (on) sx.accent else sx.textDim) }
+                        }
+                    }
+                    DividerLine(Modifier.padding(vertical = 10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            SText("نمودار موج دریا", size = 15.sp, weight = FontWeight.SemiBold)
+                            SText("نمودار زنده در کارت دانلود و آپلود؛ بالا/پایین و تغییر رنگ هر ثانیه", size = 12.sp, color = sx.textDim, maxLines = 2)
+                        }
+                        SToggle(p.danceWave, { v -> store.update { it.copy(danceWave = v) } })
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    val previewPhase = rememberDancePhase(true)
+                    Box(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(12.dp)).background(Color.Black).padding(6.dp)) {
+                        LightDanceWave(previewPhase, Modifier.fillMaxSize())
                     }
                 }
             }

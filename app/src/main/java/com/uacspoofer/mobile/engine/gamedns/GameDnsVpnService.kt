@@ -63,14 +63,14 @@ class GameDnsVpnService : VpnService() {
     private fun start(primary: String, secondary: String?) {
         stopTun()
         val builder = Builder()
-            .setSession("Blackdey Game DNS")
+            .setSession("MooshVpn Game DNS")
             .setMtu(1500)
             .addAddress(TUN_ADDRESS, 32)
             .addDnsServer(VIRTUAL_DNS)
             .addRoute(VIRTUAL_DNS, 32)
             .setBlocking(true)
         runCatching { AppRoutingPreferences.applyTo(builder, this) }
-        // Blackdey's own sockets (the forwarders below) must never enter this VPN.
+        // MooshVpn's own sockets (the forwarders below) must never enter this VPN.
         runCatching { builder.addDisallowedApplication(packageName) }
         val fd = builder.establish() ?: error("VPN permission missing")
         tun = fd
@@ -142,7 +142,7 @@ class GameDnsVpnService : VpnService() {
         val n: Notification = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_uac)
             .setContentTitle("DNS بازی روشن است")
-            .setContentText("فقط DNS از بلک دی می‌گذرد · $primary")
+            .setContentText("فقط DNS از MooshVpn می‌گذرد · $primary")
             .setOngoing(true)
             .setContentIntent(open)
             .addAction(0, "خاموش", stop)

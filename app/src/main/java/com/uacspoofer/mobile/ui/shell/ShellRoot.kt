@@ -128,6 +128,13 @@ internal fun SimorghShell(
 
     SimorghShellTheme {
         val sx = LocalSx.current
+        // One light-dance tick for the whole shell: every halo changes colour together.
+        val dancePrefs by remember { ShellPrefsStore.get(LocalContext.current) }.prefsFlow.collectAsStateWithLifecycle()
+        val danceActive = dancePrefs.lightDance && sx.anim != AnimLevel.OFF
+        val dancePhase = rememberDancePhase(danceActive)
+        CompositionLocalProvider(
+            LocalLightDance provides DanceContext(danceActive, dancePhase, dancePrefs.danceWave),
+        ) {
         SystemBarsFor(sx.light)
         var backArmed by remember { mutableStateOf(false) }
         BackHandler(enabled = top != null) { back() }
@@ -215,6 +222,7 @@ internal fun SimorghShell(
                     SText("برای خروج، دوباره «بازگشت» را بزنید", size = 13.sp)
                 }
             }
+        }
         }
     }
 }

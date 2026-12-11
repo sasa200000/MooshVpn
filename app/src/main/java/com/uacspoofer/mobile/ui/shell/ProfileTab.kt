@@ -128,7 +128,7 @@ fun MenuRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> U
     }
 }
 
-/** Brand wordmark (mark + BLACKDEY + بلک دی) on its black tile, with the version: top of About. */
+/** Brand wordmark (neon mouse mark + MooshVpn) on its black tile, with the version: top of About. */
 @Composable
 internal fun BrandWordmarkCard() {
     val sx = LocalSx.current
@@ -138,7 +138,7 @@ internal fun BrandWordmarkCard() {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         androidx.compose.foundation.Image(
-            androidx.compose.ui.res.painterResource(com.uacspoofer.mobile.R.drawable.brand_wordmark), "Blackdey · بلک دی",
+            androidx.compose.ui.res.painterResource(com.uacspoofer.mobile.R.drawable.brand_wordmark), "MooshVpn",
             Modifier.height(170.dp),
         )
         Spacer(Modifier.height(6.dp))
@@ -157,8 +157,8 @@ internal fun AppIdentityRow() {
         )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            SText("بلک دی", size = 18.sp, weight = FontWeight.Bold)
-            SText("Blackdey VPN · نسخه‌ی ${BuildConfig.VERSION_NAME}", size = 12.5.sp, color = sx.textDim, ltr = false)
+            SText("MooshVpn", size = 18.sp, weight = FontWeight.Bold)
+            SText("MooshVpn · نسخه‌ی ${BuildConfig.VERSION_NAME}", size = 12.5.sp, color = sx.textDim, ltr = false)
         }
     }
 }

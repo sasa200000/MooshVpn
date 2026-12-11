@@ -100,7 +100,7 @@ internal fun EnginesScreen(onBack: () -> Unit, onOpen: (Route) -> Unit, contentP
                 Column(Modifier.fillMaxWidth()) {
                     ScreenTitle("موتورها")
                     SText(
-                        "موتور، راهی است که بلک دی از فیلتر عبور می‌کند. اگر مطمئن نیستید Auto را نگه دارید.",
+                        "موتور، راهی است که MooshVpn از فیلتر عبور می‌کند. اگر مطمئن نیستید Auto را نگه دارید.",
                         size = 13.5.sp, color = sx.textDim, maxLines = 3,
                         modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp),
                     )
@@ -139,7 +139,7 @@ internal fun EnginesScreen(onBack: () -> Unit, onOpen: (Route) -> Unit, contentP
                     RowDivider()
                     SRow(Icons.Outlined.CleaningServices, "اسکنر آی‌پی تمیز", "آی‌پی‌های سالم کلودفلر روی همین شبکه، برای کانفیگ‌های CDN") { onOpen(Route.CLEAN_IP) }
                     RowDivider()
-                    SRow(Icons.Outlined.SportsEsports, "DNS بازی", "سریع‌ترین DNS؛ فقط DNS از بلک دی می‌گذرد و پینگ بازی پایین می‌ماند") { onOpen(Route.GAME_DNS) }
+                    SRow(Icons.Outlined.SportsEsports, "DNS بازی", "سریع‌ترین DNS؛ فقط DNS از MooshVpn می‌گذرد و پینگ بازی پایین می‌ماند") { onOpen(Route.GAME_DNS) }
                 }
             }
         }

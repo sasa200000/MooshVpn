@@ -200,7 +200,7 @@ object ProfileUriParser {
         reportUnknownKeys(query.keys)
 
         rejectRemovedTransport(query["type"] ?: query["network"])
-        // No `type`: the share-link standard (and v2rayNG) means raw TCP. Old Blackdey links
+        // No `type`: the share-link standard (and v2rayNG) means raw TCP. Old MooshVpn links
         // without a type were WebSocket ones and always carry a path or host, so keep ws for those.
         val network = ProfileNetworks.requireSupported(
             query["type"] ?: query["network"]

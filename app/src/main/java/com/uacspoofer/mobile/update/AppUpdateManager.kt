@@ -66,7 +66,7 @@ internal class AppUpdateManager(context: Context) {
             readTimeout = NETWORK_TIMEOUT_MS
             requestMethod = "GET"
             setRequestProperty("Accept", "application/vnd.github+json")
-            setRequestProperty("User-Agent", "Blackdey/${BuildConfig.VERSION_NAME}")
+            setRequestProperty("User-Agent", "MooshVpn/${BuildConfig.VERSION_NAME}")
         }
         try {
             val status = connection.responseCode
@@ -83,7 +83,7 @@ internal class AppUpdateManager(context: Context) {
             readTimeout = NETWORK_TIMEOUT_MS
             instanceFollowRedirects = false
             requestMethod = "HEAD"
-            setRequestProperty("User-Agent", "Blackdey/${BuildConfig.VERSION_NAME}")
+            setRequestProperty("User-Agent", "MooshVpn/${BuildConfig.VERSION_NAME}")
         }
         try {
             connection.responseCode
@@ -105,9 +105,9 @@ internal class AppUpdateManager(context: Context) {
         val downloadManager = appContext.getSystemService(DownloadManager::class.java)
             ?: error("Android Download Manager is unavailable")
         val safeVersion = release.version.replace(Regex("[^0-9A-Za-z._-]"), "_")
-        val fileName = "Blackdey-$safeVersion-${System.currentTimeMillis()}.apk"
+        val fileName = "MooshVpn-$safeVersion-${System.currentTimeMillis()}.apk"
         val request = DownloadManager.Request(Uri.parse(release.apkUrl))
-            .setTitle("Blackdey ${release.version}")
+            .setTitle("MooshVpn ${release.version}")
             .setDescription("Downloading the verified GitHub release")
             .setMimeType(APK_MIME_TYPE)
             .setAllowedOverMetered(true)
@@ -159,9 +159,9 @@ internal class AppUpdateManager(context: Context) {
     }
 
     companion object {
-        internal const val REPOSITORY_URL = "https://github.com/luciferee6ih/blackdey"
+        internal const val REPOSITORY_URL = "https://github.com/sasa200000/MooshVpn"
         internal const val RELEASES_URL = "$REPOSITORY_URL/releases"
-        private const val LATEST_RELEASE_API = "https://api.github.com/repos/luciferee6ih/blackdey/releases/latest"
+        private const val LATEST_RELEASE_API = "https://api.github.com/repos/sasa200000/MooshVpn/releases/latest"
         private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
         private const val PREFERENCES_NAME = "app_update_state"
         private const val NETWORK_TIMEOUT_MS = 12_000
@@ -218,7 +218,7 @@ internal fun parseReleaseJson(jsonText: String, installedVariant: String): AppRe
     return AppRelease(
         version = version,
         tagName = tagName,
-        title = root.optString("name").ifBlank { "Blackdey $version" },
+        title = root.optString("name").ifBlank { "MooshVpn $version" },
         notes = root.optString("body"),
         apkName = apk.name,
         apkUrl = apk.url,
@@ -229,11 +229,11 @@ internal fun parseReleaseJson(jsonText: String, installedVariant: String): AppRe
 /** Release built from a tag alone (API unreachable): the asset follows the published name pattern. */
 internal fun releaseFromTag(tag: String, installedVariant: String): AppRelease? {
     val version = extractVersion(tag) ?: return null
-    val name = blackdeyApkName(version, installedVariant)
+    val name = mooshvpnApkName(version, installedVariant)
     return AppRelease(
         version = version,
         tagName = tag,
-        title = "Blackdey $version",
+        title = "MooshVpn $version",
         notes = "",
         apkName = name,
         apkUrl = releaseDownloadUrl(AppUpdateManager.REPOSITORY_URL, tag, name),

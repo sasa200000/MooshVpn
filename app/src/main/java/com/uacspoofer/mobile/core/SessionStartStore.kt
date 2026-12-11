@@ -7,7 +7,7 @@ import android.content.Context
  * recreated or the app process being restarted while the tunnel service is still running.
  */
 object SessionStartStore {
-    private const val PREFS = "blackdey_session_v1"
+    private const val PREFS = "mooshvpn_session_v1"
     private const val KEY = "connected_since_ms"
 
     /** A saved start is only trusted for this long (a stale file never inflates a new session). */

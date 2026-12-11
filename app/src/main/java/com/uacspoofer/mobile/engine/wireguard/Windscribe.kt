@@ -268,7 +268,7 @@ object Windscribe {
     }
 
     /**
-     * Runs [block] with a client: directly first (Blackdey is outside its own tunnel); when every
+     * Runs [block] with a client: directly first (MooshVpn is outside its own tunnel); when every
      * route failed and a tunnel is up, once more through the tunnel's local SOCKS.
      */
     private suspend fun <T> io(context: Context, block: (WsClient) -> T): T = withContext(Dispatchers.IO) {

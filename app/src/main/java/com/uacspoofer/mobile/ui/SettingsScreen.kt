@@ -193,8 +193,8 @@ internal fun SettingsScreen(
     val tileAlreadyAddedMessage = homeText("Tile is already in Quick Settings", "این دکمه از قبل در تنظیمات سریع هست")
     val tileNotAddedMessage = homeText("Tile was not added", "دکمه اضافه نشد")
     val tileManualMessage = homeText(
-        "Open Quick Settings edit mode and drag Blackdey into the panel",
-        "پنل تنظیمات سریع را باز کنید. در بخش ویرایش، دکمهٔ Blackdey را به پنل بکشید.",
+        "Open Quick Settings edit mode and drag MooshVpn into the panel",
+        "پنل تنظیمات سریع را باز کنید. در بخش ویرایش، دکمهٔ MooshVpn را به پنل بکشید.",
     )
     val tileErrorMessage = homeText("Could not request the tile", "درخواست افزودن دکمه انجام نشد")
     val secretTaps = remember { mutableIntStateOf(0) }
@@ -332,7 +332,7 @@ internal fun SettingsScreen(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("Blackdey ${com.uacspoofer.mobile.BuildConfig.VERSION_NAME}", color = sx.textFaint, fontSize = 12.sp)
+                    Text("MooshVpn ${com.uacspoofer.mobile.BuildConfig.VERSION_NAME}", color = sx.textFaint, fontSize = 12.sp)
                 }
             }
             }
@@ -1273,7 +1273,7 @@ private fun LanShareEndpointPanel(
                     val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
                         as android.content.ClipboardManager
                     clipboard.setPrimaryClip(
-                        android.content.ClipData.newPlainText("Blackdey ${mode.proxyType}", copyValue),
+                        android.content.ClipData.newPlainText("MooshVpn ${mode.proxyType}", copyValue),
                     )
                     copied = true
                 }
@@ -1722,7 +1722,7 @@ private fun CrashReportSettingsRow(showDivider: Boolean) {
                 copied = false
             } else {
                 context.getSystemService(ClipboardManager::class.java)
-                    ?.setPrimaryClip(ClipData.newPlainText("Blackdey crash report", payload))
+                    ?.setPrimaryClip(ClipData.newPlainText("MooshVpn crash report", payload))
                 hasReport = true
                 copied = true
             }

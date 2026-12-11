@@ -271,7 +271,7 @@ private fun FoxyTransportCard() {
         val browserLogin by com.uacspoofer.mobile.engine.foxy.MozillaBrowserLogin.state.collectAsState()
         when (val b = browserLogin) {
             com.uacspoofer.mobile.engine.foxy.MozillaBrowserLogin.State.WaitingForBrowser ->
-                Text("ورود را در مرورگر کامل کن؛ بعد از ورود، Blackdey خودش باز می‌شود.", color = UacColors.TextSecondary, fontSize = 12.sp)
+                Text("ورود را در مرورگر کامل کن؛ بعد از ورود، MooshVpn خودش باز می‌شود.", color = UacColors.TextSecondary, fontSize = 12.sp)
             com.uacspoofer.mobile.engine.foxy.MozillaBrowserLogin.State.Exchanging ->
                 Text("در حال تکمیل ورود Mozilla VPN…", color = UacColors.TextSecondary, fontSize = 12.sp)
             is com.uacspoofer.mobile.engine.foxy.MozillaBrowserLogin.State.Failed ->

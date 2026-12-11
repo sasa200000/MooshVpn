@@ -35,7 +35,7 @@ internal fun variantFromPackedAbis(
 }
 
 /**
- * The APK this device should get from a release: Blackdey publishes one APK per ABI
+ * The APK this device should get from a release: MooshVpn publishes one APK per ABI
  * (armeabi-v7a and arm64-v8a). 64-bit ARM devices get arm64-v8a, 32-bit ARM devices armeabi-v7a.
  */
 internal fun deviceApkVariant(supportedAbis: Array<String>): String = when {
@@ -77,7 +77,7 @@ internal fun classifyApkAssetName(fileName: String): String? {
         APK_VARIANT_X86_64 in name -> APK_VARIANT_X86_64
         Regex("(^|[^a-z0-9])x86([^a-z0-9]|\\.apk$)").containsMatchIn(name) -> APK_VARIANT_X86
         APK_VARIANT_UNIVERSAL in name -> APK_VARIANT_UNIVERSAL
-        name == "app-release.apk" || name == "blackdey.apk" -> APK_VARIANT_UNIVERSAL
+        name == "app-release.apk" || name == "mooshvpn.apk" -> APK_VARIANT_UNIVERSAL
         else -> null
     }
 }
@@ -109,7 +109,7 @@ internal fun scoreReleaseApk(fileName: String, variant: String): Int {
     if (classifyApkAssetName(fileName) != variant) return 0
     val name = fileName.lowercase()
     var score = 100
-    if (name.startsWith("blackdey-")) score += 20
+    if (name.startsWith("mooshvpn-")) score += 20
     if (variant == APK_VARIANT_UNIVERSAL && APK_VARIANT_UNIVERSAL in name) score += 15
     if ("android7plus" in name) score -= 5
     return score
@@ -122,8 +122,8 @@ internal fun tagFromLatestRedirect(location: String?): String? {
     return java.net.URLDecoder.decode(path.substringAfterLast("/releases/tag/"), "UTF-8").takeIf { it.isNotBlank() && '/' !in it }
 }
 
-/** Asset name the release workflow publishes for a version and ABI: Blackdey-1.2.0-arm64-v8a.apk. */
-internal fun blackdeyApkName(version: String, variant: String): String = "Blackdey-$version-$variant.apk"
+/** Asset name the release workflow publishes for a version and ABI: MooshVpn-1.2.0-arm64-v8a.apk. */
+internal fun mooshvpnApkName(version: String, variant: String): String = "MooshVpn-$version-$variant.apk"
 
 internal fun releaseDownloadUrl(repositoryUrl: String, tag: String, assetName: String): String =
     "$repositoryUrl/releases/download/" + java.net.URLEncoder.encode(tag, "UTF-8").replace("+", "%20") + "/$assetName"

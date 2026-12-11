@@ -95,7 +95,7 @@ class MozillaVpnAccount private constructor(context: Context) {
             return@withContext s.privateKey to MozillaWgDevice(WgKeys.publicKey(s.privateKey), s.ipv4, s.ipv6)
         }
         val keys = WgKeys.generate()
-        val body = JSONObject().put("name", "Blackdey Android").put("unique_id", s.uniqueId).put("pubkey", keys.publicKey).toString()
+        val body = JSONObject().put("name", "MooshVpn Android").put("unique_id", s.uniqueId).put("pubkey", keys.publicKey).toString()
         val device = authorized("POST", "/api/v1/vpn/device", body) { MozillaWg.parseDevice(it) }
         save(s.copy(privateKey = keys.privateKey, ipv4 = device.ipv4, ipv6 = device.ipv6))
         log("device key registered")

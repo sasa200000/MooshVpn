@@ -245,7 +245,7 @@ internal fun HomeHeader(
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
-                    homeText("Blackdey", "بلک دی"),
+                    homeText("MooshVpn", "MooshVpn"),
                     color = UacColors.TextPrimary,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.ExtraBold,

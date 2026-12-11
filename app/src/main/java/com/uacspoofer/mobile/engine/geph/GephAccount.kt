@@ -20,8 +20,8 @@ import java.io.File
 object GephAccount {
 
     private const val FILE = "geph-account.bin"
-    private const val ALIAS = "blackdey_geph_v1"
-    private const val PREFS = "blackdey_geph_account"
+    private const val ALIAS = "mooshvpn_geph_v1"
+    private const val PREFS = "mooshvpn_geph_account"
     private const val KEY_PRESENT = "present"
     private const val KEY_INFO = "info"
 
