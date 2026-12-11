@@ -44,7 +44,10 @@ import com.uacspoofer.mobile.engine.foxy.FastlyChallengeSolver
 import com.uacspoofer.mobile.engine.foxy.FirefoxAccountHeaders
 import com.uacspoofer.mobile.engine.foxy.FoxyAccount
 import com.uacspoofer.mobile.engine.foxy.FoxyErrors
+import com.uacspoofer.mobile.core.ConnectionState
+import com.uacspoofer.mobile.core.ConnectionStateStore
 import com.uacspoofer.mobile.engine.foxy.MozillaReach
+import com.uacspoofer.mobile.vpn.LivePing
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberCoroutineScope
@@ -86,6 +89,24 @@ private val SESSION_TOKEN_HEX = Regex("^[0-9a-f]{64}$")
  */
 internal const val FORCE_LIGHT_JS =
     "(function(){try{var r=document.documentElement;if(r){r.setAttribute('data-theme','light');r.style.colorScheme='light';}}catch(e){}})();"
+
+/**
+ * Errors that mean the phone never reached the host at all. Fastly's check, a wrong certificate
+ * or a redirect loop are all answered by something; these are the ones where nothing came back,
+ * and the only fix is a different path out of the network.
+ */
+private fun isUnreachableError(code: Int): Boolean = when (code) {
+    android.webkit.WebViewClient.ERROR_HOST_LOOKUP,
+    android.webkit.WebViewClient.ERROR_FAILED_SSL_HANDSHAKE,
+    android.webkit.WebViewClient.ERROR_IO,
+    android.webkit.WebViewClient.ERROR_TIMEOUT,
+    android.webkit.WebViewClient.ERROR_CONNECT,
+    android.webkit.WebViewClient.ERROR_SSL,
+    android.webkit.WebViewClient.ERROR_UNRECOGNIZED_SSL,
+    android.webkit.WebViewClient.ERROR_CONNECTION_CLOSED,
+    -> true
+    else -> false
+}
 
 /** True when the page is Fastly's bot check in front of accounts.firefox.com. */
 internal fun isFastlyChallengeTitle(title: String?): Boolean = title?.trim()?.equals("Client Challenge", ignoreCase = true) == true
@@ -197,20 +218,47 @@ internal fun FoxySignInScreen(
     var reachReady by remember { mutableStateOf(false) }
     var preparing by remember { mutableStateOf(true) }
     var reachNote by remember { mutableStateOf<String?>(null) }
+    // MooshVpn excludes itself from its own VPN, so a blocked accounts.firefox.com stays blocked
+    // even while another engine is up: the page has to be told to leave through the tunnel.
+    val connection by ConnectionStateStore.state.collectAsState()
+    val tunnelSocks = remember(connection) {
+        if (connection == ConnectionState.CONNECTED) {
+            runCatching { LivePing.socksEndpoint(context) }.getOrNull()
+                ?.takeIf { it.second in 1..65_535 }
+        } else {
+            null
+        }
+    }
+    val currentTunnelSocks by rememberUpdatedState(tunnelSocks)
+    var routedViaTunnel by remember { mutableStateOf(false) }
+    val tunnelRouteNote = homeText(
+        "Sign-in page sent through the connected tunnel.",
+        "صفحه‌ی ورود از راه تونل متصل فرستاده شد.",
+    )
     LaunchedEffect(Unit) {
-        val mode = runCatching { MozillaReach.prepare(force = true) }.getOrDefault(MozillaReach.Mode.DIRECT)
-        val port = MozillaReach.relayPort()
-        if (port != null) {
-            val applied = WebViewReach.apply(port)
-            reachNote = if (applied) "اتصال به موزیلا از راه ضدفیلتر (${mode.fa})" else null
+        val socks = currentTunnelSocks
+        if (socks != null && WebViewReach.applySocks(socks.first, socks.second)) {
+            routedViaTunnel = true
+            reachNote = tunnelRouteNote
             com.uacspoofer.mobile.logging.AppLogRepository.info(
                 com.uacspoofer.mobile.logging.LogSource.SERVICE,
-                "[FOXY] sign-in page via relay mode=${mode.id} webviewProxy=$applied",
+                "[FOXY] sign-in page via tunnel socks ${socks.first}:${socks.second}",
             )
         } else {
-            com.uacspoofer.mobile.logging.AppLogRepository.info(
-                com.uacspoofer.mobile.logging.LogSource.SERVICE, "[FOXY] sign-in page direct",
-            )
+            val mode = runCatching { MozillaReach.prepare(force = true) }.getOrDefault(MozillaReach.Mode.DIRECT)
+            val port = MozillaReach.relayPort()
+            if (port != null) {
+                val applied = WebViewReach.apply(port)
+                reachNote = if (applied) "اتصال به موزیلا از راه ضدفیلتر (${mode.fa})" else null
+                com.uacspoofer.mobile.logging.AppLogRepository.info(
+                    com.uacspoofer.mobile.logging.LogSource.SERVICE,
+                    "[FOXY] sign-in page via relay mode=${mode.id} webviewProxy=$applied",
+                )
+            } else {
+                com.uacspoofer.mobile.logging.AppLogRepository.info(
+                    com.uacspoofer.mobile.logging.LogSource.SERVICE, "[FOXY] sign-in page direct",
+                )
+            }
         }
         preparing = false
         reachReady = true
@@ -471,8 +519,22 @@ internal fun FoxySignInScreen(
                                 error: android.webkit.WebResourceError,
                             ) {
                                 super.onReceivedError(view, request, error)
-                                if (request.isForMainFrame) {
-                                    loadError = loadFailText.replace("%s", error.description?.toString().orEmpty())
+                                if (!request.isForMainFrame) return
+                                loadError = loadFailText.replace("%s", error.description?.toString().orEmpty())
+                                // net::ERR_TIMED_OUT means nothing came back at all. One retry
+                                // through the tunnel, which is the only path that can help here.
+                                val socks = currentTunnelSocks
+                                if (isUnreachableError(error.errorCode) && socks != null && !routedViaTunnel &&
+                                    WebViewReach.applySocks(socks.first, socks.second)
+                                ) {
+                                    routedViaTunnel = true
+                                    reachNote = tunnelRouteNote
+                                    loadError = null
+                                    com.uacspoofer.mobile.logging.AppLogRepository.warning(
+                                        com.uacspoofer.mobile.logging.LogSource.SERVICE,
+                                        "[FOXY] sign-in page could not reach the host (code ${error.errorCode}); retrying through the tunnel",
+                                    )
+                                    view.post { view.reload() }
                                 }
                             }
 
@@ -541,6 +603,18 @@ internal fun FoxySignInScreen(
                             Text(if (solving) "…" else homeText("Solve the check again", "حل دوباره‌ی بررسی"))
                         }
                     }
+                    if (loadError != null && currentTunnelSocks == null) {
+                        // Nothing is tunnelled yet, so this is the phone's raw path failing.
+                        Text(
+                            homeText(
+                                "No tunnel is connected. Connect any engine (Auto, Xray, Psiphon…) and reopen this page: it will be sent through that tunnel.",
+                                "هیچ تونلی وصل نیست. اول یک موتور را وصل کن (خودکار، Xray، Psiphon…) و این صفحه را دوباره باز کن؛ از راه همان تونل فرستاده می‌شود.",
+                            ),
+                            color = Color(0xFF3A424A),
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
                     challengeNote?.let { note ->
                         Text(note, color = Color(0xFF3A424A), fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
                     }
@@ -552,6 +626,23 @@ internal fun FoxySignInScreen(
 /** WebView proxy override (androidx.webkit) for the Mozilla sign-in page; relay first, then direct. */
 internal object WebViewReach {
     @Volatile private var active = false
+
+    /**
+     * Sends every WebView request through [host]:[port] — the running tunnel's local SOCKS — with
+     * a direct fallback so a tunnel that dies mid-sign-in never strands the page. Needed because
+     * the app excludes itself from its own VPN: a blocked accounts.firefox.com stays blocked from
+     * here no matter which engine is connected.
+     */
+    fun applySocks(host: String, port: Int): Boolean = runCatching {
+        if (!androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.PROXY_OVERRIDE)) return false
+        val config = androidx.webkit.ProxyConfig.Builder()
+            .addProxyRule("socks://$host:$port")
+            .addDirect()
+            .build()
+        androidx.webkit.ProxyController.getInstance().setProxyOverride(config, { it.run() }, {})
+        active = true
+        true
+    }.getOrDefault(false)
 
     fun apply(port: Int): Boolean = runCatching {
         if (!androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.PROXY_OVERRIDE)) return false

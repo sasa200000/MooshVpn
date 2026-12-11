@@ -78,6 +78,12 @@ internal fun GephPage(onBack: () -> Unit, onConnect: () -> Unit, onOpenCountries
     var busy by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf(0) }
     var measuring by remember { mutableStateOf(false) }
+    var checkingBroker by remember { mutableStateOf(false) }
+    var brokerReport by remember { mutableStateOf<String?>(null) }
+    // Red only when every front is closed; one dead CDN is normal.
+    val brokerAllDown = brokerReport?.lines()?.let { lines ->
+        lines.isNotEmpty() && lines.none { it.startsWith("✓") }
+    } == true
     var message by remember { mutableStateOf<String?>(null) }
     val level = info?.level() ?: GephLevel.FREE
     val countries = remember(exits, level) { GephExits.countries(exits, level) }
@@ -106,12 +112,18 @@ internal fun GephPage(onBack: () -> Unit, onConnect: () -> Unit, onOpenCountries
         progress = 0
         message = "در حال ساخت حساب رایگان Geph… (فقط بار اول، حدود یک دقیقه)"
         scope.launch {
-            val r = withContext(Dispatchers.IO) { GephAccount.registerFree(context, { p -> progress = (p * 100).toInt() }, { false }) }
+            val (r, reach) = withContext(Dispatchers.IO) {
+                val registered = GephAccount.registerFree(context, { p -> progress = (p * 100).toInt() }, { false })
+                // Probing the fronts is blocking TLS; only worth it when something already failed.
+                registered to registered.exceptionOrNull()?.let {
+                    runCatching { GephProbe.brokerReachabilityNote() }.getOrNull()
+                }
+            }
             message = r.fold(
                 { "حساب رایگان Geph ساخته شد." },
-                // The whole reason, not a truncated one: a failed registration is only
-                // actionable when the engine's own words are visible.
-                { "ساخت حساب ناموفق بود.\n${GephAccount.explain(it)}" },
+                // The whole reason, not a truncated one, plus which broker fronts this network
+                // still reaches: that is where a failed registration almost always ends.
+                { error -> "ساخت حساب ناموفق بود.\n${GephAccount.explain(error)}" + (reach?.let { "\n$it" } ?: "") },
             )
             busy = false
             reloadAccount()
@@ -270,6 +282,39 @@ internal fun GephPage(onBack: () -> Unit, onConnect: () -> Unit, onOpenCountries
             SNote(status.detail + why)
         }
         message?.let { m -> item(key = "msg") { SNote(m) } }
+        item(key = "broker") {
+            SGroup(
+                "بررسی دسترسی به بروکر",
+                footer = "ساخت حساب و فهرست کشورها از «بروکر» Geph می‌آید که پشت چند CDN پنهان شده است. بعضی شبکه‌ها این CDN‌ها را می‌بندند؛ این بررسی می‌گوید کدام مسیر از شبکه‌ی تو باز است.",
+            ) {
+                SRow(
+                    Icons.Outlined.NetworkPing,
+                    if (checkingBroker) "در حال بررسی…" else "تست ارتباط با بروکر Geph",
+                    "چند مسیر امتحان می‌شود؛ چند ثانیه طول می‌کشد",
+                    tint = if (brokerAllDown) sx.bad else sx.accent,
+                ) {
+                    if (!checkingBroker) {
+                        checkingBroker = true
+                        message = "در حال تست مسیرهای بروکر Geph…"
+                        scope.launch {
+                            val report = withContext(Dispatchers.IO) {
+                                val fronts = runCatching { GephProbe.probeBrokerFronts() }.getOrDefault(emptyList())
+                                if (fronts.isEmpty()) {
+                                    "بررسی انجام نشد"
+                                } else {
+                                    fronts.joinToString("\n") { (front, ok) ->
+                                        (if (ok) "✓ " else "✗ ") + "${front.fa} (${front.host})"
+                                    }
+                                }
+                            }
+                            brokerReport = report
+                            message = "دسترسی به بروکر Geph:\n$report"
+                            checkingBroker = false
+                        }
+                    }
+                }
+            }
+        }
         item(key = "refresh") {
             SGroup {
                 SRow(Icons.Outlined.Refresh, "به‌روزرسانی فهرست کشورها", "از شبکه‌ی Geph") {
