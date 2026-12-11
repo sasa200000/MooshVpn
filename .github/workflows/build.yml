@@ -3,10 +3,18 @@ on:
   push:
     branches: [main]
     tags: ['v*']
-    # Screenshots and docs are pushed by the shots job itself; never rebuild for them.
-    paths-ignore:
-      - 'docs/**'
-      - '**/*.md'
+    # Explicit allow-list instead of paths-ignore: screenshots and README edits pushed by the
+    # shots job must not rebuild the APK, but every source change must.
+    paths:
+      - 'app/**'
+      - 'core/**'
+      - 'gradle/**'
+      - '.github/**'
+      - '*.gradle.kts'
+      - 'gradle.properties'
+      - 'settings.gradle.kts'
+      - 'third_party/**'
+      - 'scripts/**'
   workflow_dispatch:
 concurrency:
   group: build-${{ github.ref }}
